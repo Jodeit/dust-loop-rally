@@ -45,11 +45,12 @@ button.main{background:linear-gradient(#ffe066,#ffab1f);color:#231500;border-col
 h1{font:clamp(34px,13vh,64px)/.95 var(--disp);margin:0 0 6px;transform:skew(-9deg);color:var(--hot);text-shadow:0 3px 0 #e2542c,0 6px 0 #8d2430,0 12px 24px #000}
 p{margin:0;color:var(--muted)}
 #menu.lobby{background:none;pointer-events:none;align-items:center;padding-top:30px}
-.card{pointer-events:auto;display:flex;gap:12px;align-items:center;margin:auto;padding:10px 12px;border-radius:16px;background:rgba(10,16,32,.86);box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.card .side{display:flex;flex-direction:column;gap:6px;width:190px}
+.card{position:relative;pointer-events:auto;display:flex;gap:14px;align-items:center;margin:auto;padding:10px 12px;border-radius:16px;background:rgba(10,16,32,.86);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.card .side{display:flex;flex-direction:column;gap:8px;width:170px}
+.card .x{position:absolute;top:-10px;right:-10px;width:30px;height:30px;padding:0;border-radius:50%;background:#0d1530}
 .card button{padding:7px 10px;font-size:12px}
 .card .row{display:flex;flex-wrap:wrap;gap:6px}.card .row button{flex:1 1 auto;padding:6px 4px;font-size:11px;overflow-wrap:anywhere}
-.card ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;text-align:left;font:12px var(--disp)}
+.card ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;justify-items:start;gap:4px 8px;text-align:left;font:12px var(--disp)}
 .card li{display:flex;align-items:center;gap:5px;white-space:nowrap}.card li i{width:9px;height:9px;border-radius:50%;flex:none}.card li.open{opacity:.4}
 .card #qr,.card .wait{width:min(132px,36vh);margin:0 auto}.card .wait{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px dashed rgba(255,255,255,.3);border-radius:10px;font-size:13px;box-sizing:border-box;padding:8px}
 .card p{font-size:12px;margin-top:3px}
@@ -2702,15 +2703,14 @@ function syncPractice(){
 }
 function qrHtml(url){const q=qrcode(0,'M');q.addData(url);q.make();return `<div id="qr">${q.createSvgTag({scalable:true,margin:0})}</div>`;}
 const joinUrl=()=>sandboxed?PUBLIC_URL:peer&&peer.ready?location.href.split('#')[0]+'#join-'+peer.code:'';
-const driverList=(n,me)=>`<ul>${[0,1,2,3].map(i=>`<li class="${i<n?'':'open'}"><i style="background:${COLORS[i]}"></i>${i>=n?'Open seat':i===me?`<button data-a="name" aria-label="Change your name">${nameOf(i)}</button> ✎`:nameOf(i)}</li>`).join('')}</ul>`;
+const driverList=(n,me)=>`<ul>${Array.from({length:n},(_,i)=>`<li><i style="background:${COLORS[i]}"></i>${i===me?`<button data-a="name" aria-label="Change your name">${nameOf(i)}</button> ✎`:nameOf(i)}</li>`).join('')}</ul>`;
 function lobby(){
  if(mode!=='host'||phase!=='practice'||viewing)return;
  const url=joinUrl();
  if(tucked){screen(`<button class="pill" data-a="tuck">${TRACKS[raceTrack].name} · ${conns.length+1}/4 · Show join card</button>`,true);return;}
  screen(`<div class="card"><div>${url?`<button class="qrbtn" data-a="share" aria-label="Share the join link">${qrHtml(url)}</button>`:`<div class="wait">${netNote||'Making your join code…'}</div>`}<p id="qrnote">${!url?'Scan to join':sandboxed?'Online version · tap to share':'Scan or tap to share'}</p></div>
  <div class="side">${driverList(conns.length+1,0)}<button class="main" data-a="go">Start race</button>
- <div class="pick"><button data-a="prev" aria-label="Previous track">◀</button><span>${TRACKS[raceTrack].name}<small>${raceTrack+1} of ${TRACKS.length}</small></span><button data-a="next" aria-label="Next track">▶</button></div>
- <div class="row">${netNote?'<button data-a="retry">Retry</button>':url?'<button data-a="copy">Copy link</button>':''}${conns.length?'':'<button data-a="duo">2 players</button>'}<button data-a="tuck">Hide</button>${recordsBtn()}</div></div></div>`,true);
+ <div class="pick"><button data-a="prev" aria-label="Previous track">◀</button><span>${TRACKS[raceTrack].name}<small>${raceTrack+1} of ${TRACKS.length}</small></span><button data-a="next" aria-label="Next track">▶</button></div>${netNote?'\n <button data-a="retry">Retry join code</button>':''}</div><button class="x" data-a="tuck" aria-label="Hide join card">✕</button></div>`,true);
 }
 function startRace(m){
  viewing=false;
@@ -2818,7 +2818,7 @@ function join(code){
   c.on('data',d=>{if(!d)return;if(d.t==='no'){joined=true;return fail(String(d.why).replace(/[<&]/g,''));}if(d.t==='s')applyState(d);});
  });
 }
-function guestCard(){if(viewing)return;screen(`<div class="card"><div class="side"><p>You're in. Practice until the host starts.</p>${driverList(cars.length,myIndex)}${recordsBtn()}<button data-a="home">Leave</button></div></div>`,true);}
+function guestCard(){if(viewing)return;screen(`<div class="card"><div class="side"><p>You're in. Practice until the host starts.</p>${driverList(cars.length,myIndex)}<button data-a="home">Leave</button></div></div>`,true);}
 function applyState(d){
  if(d.track!==trackNo||!bg)buildTrack(d.track);
  const was=phase,had=cars.length,me=myIndex,oldNames=guestNames.join();
