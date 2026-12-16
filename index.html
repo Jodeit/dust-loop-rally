@@ -28,22 +28,15 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #hud>*{background:rgba(10,16,32,.66);border-radius:20px;padding:5px 11px}
 #hud .sp{flex:1;background:none}
 #hud button{pointer-events:auto;font-size:12px;border:0;padding:5px 11px}
-.pad{position:absolute;inset:0;pointer-events:none;z-index:2;--R:clamp(54px,17vh,76px)}
-.pad .zone{position:absolute;bottom:0;width:calc(var(--R)*2 + 56px);height:calc(var(--R)*2 + var(--sb) + 22px);pointer-events:auto;touch-action:none}
+.pad{position:absolute;inset:0;pointer-events:none;z-index:2;--R:clamp(36px,11.5vh,52px)}
+.pad .zone{position:absolute;bottom:0;width:40%;height:68%;pointer-events:auto;touch-action:none}
 .pad .l{left:0}.pad .r{right:0}
-.pad .base{position:absolute;bottom:var(--sb);width:calc(var(--R)*2);height:calc(var(--R)*2);border-radius:50%;pointer-events:none;
- background:radial-gradient(circle,rgba(8,14,30,.2) 40%,rgba(8,14,30,.55) 68%,rgba(8,14,30,.3) 100%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.4),inset 0 0 18px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.35);opacity:.82;transition:opacity .15s}
+.pad .base{position:absolute;bottom:var(--sb);width:calc(var(--R)*2);height:calc(var(--R)*2);border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px #fff,0 0 0 3px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.35);opacity:.3;transition:opacity .15s}
 .pad .l .base{left:var(--sl)}.pad .r .base{right:var(--sr)}
-.pad .base.on{opacity:1;box-shadow:inset 0 0 0 3px var(--col),inset 0 0 18px rgba(0,0,0,.5),0 0 22px var(--col)}
-.pad .base span{position:absolute;font:11px var(--disp);color:rgba(255,255,255,.85);text-shadow:0 1px 3px #000}
-.pad .n{top:8px;left:0;right:0;text-align:center}.pad .s{bottom:8px;left:0;right:0;text-align:center}.pad .w{left:9px;top:calc(50% - 8px)}.pad .e{right:9px;top:calc(50% - 8px)}
-.pad .knob{position:absolute;left:25%;top:25%;width:50%;height:50%;border-radius:50%;
- background:radial-gradient(circle at 35% 28%,#fff 0,var(--col) 26%,var(--col) 52%,#14182a 130%);border:3px solid rgba(255,255,255,.85);box-sizing:border-box;box-shadow:0 8px 14px rgba(0,0,0,.5),inset 0 -6px 12px rgba(0,0,0,.35)}
-.pad .knob::after{content:"";position:absolute;inset:24%;border-radius:50%;box-shadow:inset 0 3px 7px rgba(0,0,0,.45),0 1px 1px rgba(255,255,255,.5)}
-.pad .nos{position:absolute;bottom:calc(var(--sb) + var(--R)*2 + 14px);width:calc(var(--R)*1.16);height:calc(var(--R)*1.16);border-radius:50%;padding:0;pointer-events:auto;touch-action:none;
- font:17px var(--disp);color:#fff;text-shadow:0 2px 3px #7a1500;background:radial-gradient(circle at 35% 28%,#ffe27a,#ff8a1f 45%,#c9300a);border:3px solid #fff3c4;box-shadow:0 6px 0 #7c1d08,0 10px 18px rgba(0,0,0,.45)}
-.pad .l .nos{left:calc(var(--sl) + var(--R)*.42)}.pad .r .nos{right:calc(var(--sr) + var(--R)*.42)}
-.pad .nos.on{transform:translateY(5px);box-shadow:0 1px 0 #7c1d08,0 0 26px #ffab1f}
+.pad .base.on{opacity:.62;box-shadow:0 0 0 2px var(--col),0 0 0 3px rgba(0,0,0,.35)}
+.pad .base span{position:absolute;font:10px var(--disp);color:#fff;text-shadow:0 1px 3px #000}
+.pad .w{left:6px;top:calc(50% - 7px)}.pad .e{right:6px;top:calc(50% - 7px)}
+.pad .knob{position:absolute;left:25%;top:25%;width:50%;height:50%;border-radius:50%;background:var(--col);border:2px solid #fff;box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font:11px var(--disp);color:#fff;text-shadow:0 1px 2px #000}
 button{font:14px var(--disp);color:var(--fg);background:var(--panel);border:2px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 14px;cursor:pointer}
 button:focus-visible{outline:3px solid var(--fg)}
 button.main{background:linear-gradient(#ffe066,#ffab1f);color:#231500;border-color:#fff3b0}
@@ -2554,20 +2547,21 @@ hud.addEventListener('pointerdown',e=>{if(e.target.closest('[data-quit]'))home()
 const held=[0,0],stickX=[0,0];
 function buildPad(el,who,col,kind){
  /* one: left stick steers, right stick is gas and brake. l or r: one stick does both (two players) */
- const stick=(axis,side)=>`<div class="zone ${side}" data-axis="${axis}"><div class="base">${axis!=='y'?'<span class="w">◀</span><span class="e">▶</span>':''}${axis!=='x'?'<span class="n">GAS</span><span class="s">BRAKE</span>':''}<div class="knob"></div></div></div>`;
- const nos=side=>`<div class="${side}"><button class="nos" aria-label="Nitro">NOS</button></div>`;
- el.innerHTML=kind==='one'?stick('x','l')+nos('l')+stick('y','r'):stick('xy',kind)+nos(kind);
+ const stick=(axis,side)=>`<div class="zone ${side}" data-axis="${axis}" aria-label="${axis==='x'?'Steering':'Gas. Double tap for nitro'}"><div class="base">${axis!=='y'?'<span class="w">◀</span><span class="e">▶</span>':''}<div class="knob">${axis!=='x'?'GAS':''}</div></div></div>`;
+ el.innerHTML=kind==='one'?stick('x','l')+stick('y','r'):stick('xy',kind);
  el.style.setProperty('--col',col);
- const resets=[];let nitro=0;const bits={};
+ const resets=[];let nitro=0,timer,lastDown=-1e9;const bits={};
  const sync=()=>{held[who]=nitro|Object.values(bits).reduce((a,b)=>a|b,0);sendInput();};
  el.querySelectorAll('.zone').forEach(zone=>{
   const axis=zone.dataset.axis,base=zone.querySelector('.base'),knob=zone.querySelector('.knob');let id=null,ox=0,oy=0;
   const move=e=>{const R=base.offsetWidth/2;let dx=axis==='y'?0:e.clientX-ox,dy=axis==='x'?0:e.clientY-oy;const d=Math.hypot(dx,dy),k=d>R*.72?R*.72/d:1;dx*=k;dy*=k;
    knob.style.transform=`translate(${dx}px,${dy}px)`;const nx=dx/(R*.72),ny=dy/(R*.72);
    if(axis!=='y')stickX[who]=Math.abs(nx)<.12?0:Math.round(Math.sign(nx)*Math.min(1,(Math.abs(nx)-.12)/.73)*20)/20;
-   if(axis!=='x')bits[axis]=ny<-.22?4:ny>.4?8:0;sync();};
+   if(axis!=='x')bits[axis]=ny>.55?8:4;sync();};
   const end=()=>{id=null;knob.style.transform=base.style.transform='';base.classList.remove('on');if(axis!=='y')stickX[who]=0;bits[axis]=0;sync();};
-  zone.onpointerdown=e=>{e.preventDefault();audioOn();if(id!==null)return;id=e.pointerId;try{zone.setPointerCapture(id)}catch(_){}
+  zone.onpointerdown=e=>{e.preventDefault();audioOn();if(id!==null)return;id=e.pointerId;
+   /* two quick taps on gas fire the nitro */
+   if(axis!=='x'){if(e.timeStamp-lastDown<350){clearTimeout(timer);nitro=16;timer=setTimeout(()=>{nitro=0;sync();},150);lastDown=-1e9;}else lastDown=e.timeStamp;}try{zone.setPointerCapture(id)}catch(_){}
    /* the stick re-centres under the thumb */
    const r=base.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,R=r.width/2;
    ox=Math.max(R,Math.min(innerWidth-R,e.clientX));oy=Math.max(R,Math.min(innerHeight-R,e.clientY));
@@ -2576,12 +2570,8 @@ function buildPad(el,who,col,kind){
   zone.onpointerup=zone.onpointercancel=zone.onlostpointercapture=e=>{if(e.pointerId===id)end();};
   resets.push(end);
  });
- let timer;const b=el.querySelector('.nos'),off=()=>{nitro=0;b.classList.remove('on');sync();};
- b.onpointerdown=e=>{e.preventDefault();audioOn();try{b.setPointerCapture(e.pointerId)}catch(_){}clearTimeout(timer);nitro=16;b.classList.add('on');sync();};
- /* hold briefly so a very quick tap still reaches the next game step */
- b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{clearTimeout(timer);timer=setTimeout(off,120);};
  el.oncontextmenu=e=>e.preventDefault();
- el.reset=()=>{resets.forEach(f=>f());off();};
+ el.reset=()=>{resets.forEach(f=>f());clearTimeout(timer);nitro=0;sync();};
  held[who]=0;stickX[who]=0;
 }
 const KEYS={ArrowLeft:[0,1],ArrowRight:[0,2],ArrowUp:[0,4],ArrowDown:[0,8],ShiftRight:[0,16],Slash:[0,16],KeyA:[1,1],KeyD:[1,2],KeyW:[1,4],KeyS:[1,8],KeyQ:[1,16]};
@@ -2600,7 +2590,7 @@ const trackBtn=()=>`<button data-a="track">Track: ${TRACKS[trackNo].name}</butto
 function teardown(){if(peer){const p=peer;peer=null;try{p.destroy()}catch(_){}}conns=[];hostConn=null;}
 function home(){
  teardown();mode='menu';phase='menu';myIndex=0;resetFx();buildPad($('p1pad'),0,COLORS[0],'one');cars=[];finishOrder=[];$('p2pad').hidden=true;
- screen(`<div class="col"><h1>DUST LOOP<br>RALLY</h1><p>Three laps of dirt. NOS gives a burst, you get three.</p>${trackBtn()}</div>
+ screen(`<div class="col"><h1>DUST LOOP<br>RALLY</h1><p>Three laps of dirt. Left thumb steers. Right thumb holds for gas, slides down to brake, double-taps for nitro.</p>${trackBtn()}</div>
  <div class="col"><button class="main" data-a="solo">Race the computer</button>${sandboxed?'':'<button data-a="host">Host friends with a QR code</button>'}
  <button data-a="duo">2 players, one phone</button><button data-a="share">Show game QR code</button></div>`);
 }
