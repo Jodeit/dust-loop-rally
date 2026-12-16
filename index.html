@@ -2806,7 +2806,7 @@ menu.addEventListener('click',e=>{
  if(a==='prev'||a==='next'){
   raceTrack=(raceTrack+(a==='next'?1:TRACKS.length-1))%TRACKS.length;
   /* on the finish screen this only picks the next race; the finished one stays on show */
-  if(phase==='done')renderResults();else{drove=false;buildTrack(raceTrack);resetFx();cars=[];clock=0;syncPractice();lobby();broadcast(true);}
+  if(phase==='done')renderResults();else{lastDrive=-1e9;buildTrack(raceTrack);resetFx();cars=[];clock=0;syncPractice();lobby();broadcast(true);}
  }
  else if(a==='give'){if(mode==='guest'){if(hostConn?.open)hostConn.send({t:'give'});}else give(me);}
  else if(a==='tuck'){tucked=!tucked;lobby();}
@@ -2909,13 +2909,14 @@ function applyState(d){
 
 buildPad($('p1pad'),0,COLORS[0],'one');
 let wasDriving=false,last=performance.now(),acc=0;
-/* fade the lobby card while your own car is underneath it, once you've hit the gas */
-let drove=false;
+/* fade the lobby card while you're driving your car underneath it; let go and it comes back */
+let lastDrive=-1e9;
 function peek(){
  const c=cars[myIndex];if(!c)return;
- if((held[0]|keyHeld[0])&4)drove=true;
+ const now=performance.now();if(held[0]|keyHeld[0]||stickX[0])lastDrive=now;
+ const driven=now-lastDrive<1200;
  const v=cv.getBoundingClientRect(),k=Math.min(v.width/W,v.height/H),x=v.left+(v.width-W*k)/2+c.x*k,y=v.top+(v.height-H*k)/2+c.y*k,m=24*k;
- for(const el of[!menu.hidden&&menu.className==='lobby'&&menu.firstElementChild,!$('board').hidden&&$('board')]){if(!el)continue;const r=el.getBoundingClientRect();el.classList.toggle('see',drove&&x>r.left-m&&x<r.right+m&&y>r.top-m&&y<r.bottom+m);}
+ for(const el of[!menu.hidden&&menu.className==='lobby'&&menu.firstElementChild,!$('board').hidden&&$('board')]){if(!el)continue;const r=el.getBoundingClientRect();el.classList.toggle('see',driven&&x>r.left-m&&x<r.right+m&&y>r.top-m&&y<r.bottom+m);}
 }
 /* how-to-drive tips in the lobby, until this driver gets going */
 $('tips').innerHTML=matchMedia('(pointer:coarse)').matches
