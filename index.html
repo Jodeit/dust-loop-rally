@@ -86,6 +86,7 @@ p{margin:0;color:var(--muted)}
 .card li button{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;max-width:74px}
 .res{border-collapse:collapse;font:13px var(--disp);font-variant-numeric:tabular-nums;margin:0 auto}.res td,.res th{padding:3px 6px;text-align:right;white-space:nowrap}.res th{font:11px var(--body);color:var(--muted)}.res .who{text-align:left}
 .col.wide{width:min(420px,56vw)}.col.wide+.col{width:min(220px,32vw)}
+.round{font:12px var(--body);color:var(--muted);margin:2px 0 0;text-align:center}.res.pts{font-size:12px;width:100%}.res.pts td{padding:1px 4px}
 .recs{display:flex;flex-direction:column;gap:8px;margin:auto;width:min(460px,100%)}.recs .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.recs .res{width:100%;font-size:12px}.recs .res td{padding:1px 5px}.recs .pick button{padding:7px 14px}.recs>button{align-self:center;padding:7px 28px}
 #qr{background:#fff;padding:9px;border-radius:10px;width:min(210px,56vh);margin:0 auto}
 #qr svg{display:block;width:100%;height:auto}
@@ -2509,7 +2510,7 @@ function buildTrack(i){
  }
  skid=document.createElement('canvas');skid.width=W+M*2;skid.height=H+M*2;
 }
-let bridges=[],ramps=[],slicks=[],deck=null;
+let bridges=[],ramps=[],slicks=[],picks=[],deck=null;
 const apart=(a,b)=>{const n=path.length,d=Math.abs(a-b)%n;return Math.min(d,n-d);};
 function findFeatures(t){
  const n=path.length,at=i=>path[(i+n)%n];bridges=[];ramps=[];
@@ -2526,16 +2527,28 @@ function findFeatures(t){
 function findSlicks(t){
  const n=path.length,used=[];slicks=[];
  const far=(p,i,d)=>Math.hypot(path[(i+n)%n][0]-p[0],path[(i+n)%n][1]-p[1])>d;
- const ok=i=>{const p=path[i];if(apart(i,0)<26||!far(p,n-8,130))return false;
-  for(const r of ramps)for(let k=-4;k<=22;k+=2)if(!far(p,r+k,70))return false;
-  for(let k=0;k<n;k+=2)if(apart(i,k)>20&&!far(p,k,t.w*1.3))return false;
-  return used.every(u=>far(p,u,190));};
+ /* clear of the start, ramps and crossings by the margins asked for */
+ const ok=(i,air=22,road=1.3,gap=190,before=4,wide=70)=>{const p=path[i];if(apart(i,0)<26||!far(p,n-8,130))return false;
+  for(const r of ramps)for(let k=-before;k<=air;k+=2)if(!far(p,r+k,wide))return false;
+  for(let k=0;k<n;k+=2)if(apart(i,k)>20&&!far(p,k,t.w*road))return false;
+  return used.every(u=>far(p,u,gap));};
  for(const at of[.27,.55,.8]){for(let k=0;k<n*.12;k++){const i=(Math.round(at*n)+(k%2?k+1>>1:-(k>>1))+n)%n;if(!ok(i))continue;
    const a=path[i],b=path[(i+1)%n],an=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(used.length%2?1:-1)*t.w*.2;
    used.push(i);slicks.push({x:a[0]-Math.sin(an)*side,y:a[1]+Math.cos(an)*side,a:an});break;}}
+ /* three nitro cans between them */
+ picks=[];
+ for(const at of[.16,.43,.69]){for(let k=0;k<n*.24;k++){const i=(Math.round(at*n)+(k%2?k+1>>1:-(k>>1))+n)%n;if(!ok(i,8,1.05,90,2,50))continue;
+   const a=path[i],b=path[(i+1)%n],an=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(picks.length%2?1:-1)*t.w*.14;
+   used.push(i);picks.push({x:a[0]-Math.sin(an)*side,y:a[1]+Math.cos(an)*side,wait:0,had:true});break;}}
+}
+/* slipstream: another car close ahead, going your way, punches a hole in the air */
+function towing(c){
+ if(c.z>0)return false;const cos=Math.cos(c.a),sin=Math.sin(c.a);
+ return cars.some(o=>{if(o===c||o.z>0||onBridge(o)!==onBridge(c))return false;const dx=o.x-c.x,dy=o.y-c.y,d=Math.hypot(dx,dy);
+  return d>30&&d<140&&(dx*cos+dy*sin)/d>.93&&Math.cos(o.a-c.a)>.7;});
 }
 const onBridge=c=>bridges.some(b=>apart(b.i,c.idx)<=b.half);
-function resetFx(){parts=[];fxState=[];shake=0;if(skid)skid.getContext('2d').clearRect(0,0,skid.width,skid.height);}
+function resetFx(){for(const p of picks){p.wait=0;p.had=true;}parts=[];fxState=[];shake=0;if(skid)skid.getContext('2d').clearRect(0,0,skid.width,skid.height);}
 function add(x,y,vx,vy,life,size,color,grow){if(parts.length<420)parts.push({x,y,vx,vy,life,max:life,size,color,grow:grow||0});}
 function confetti(){flash=0;for(let k=0;k<180;k++)add(Math.random()*W,-20-Math.random()*200,(Math.random()-.5)*50,90+Math.random()*120,3+Math.random()*2,3+Math.random()*3,COLORS[k%4]);}
 /* effects come from how cars move, so joined phones see them too */
@@ -2548,6 +2561,8 @@ function effects(dt){
   const o=fxState[c.i]||(fxState[c.i]={x:c.x,y:c.y,vx:0,vy:0,cool:0,boost:false,z:0});
   if(o.z>6&&!c.z){for(let j=0;j<16;j++)add(c.x,c.y,(Math.random()-.5)*150,(Math.random()-.5)*150,.5,4,`rgb(${t.dust})`,16);if(c===mine){shake=7;thud();}}
   o.z=c.z||0;
+  o.tow=racing&&towing(c)?Math.min(1,(o.tow||0)+dt*1.6):Math.max(0,(o.tow||0)-dt*2);
+  if(o.tow>.45&&Math.random()<dt*40){const co=Math.cos(c.a),si=Math.sin(c.a),sd=(Math.random()<.5?-1:1)*(8+Math.random()*9);add(c.x+co*22-si*sd,c.y+si*22+co*sd,-co*260,-si*260,.18,1.8,'#ffffff');}
   const rx=(c.x-o.x)/dt,ry=(c.y-o.y)/dt,k=Math.min(1,dt*14),vx=o.vx+(rx-o.vx)*k,vy=o.vy+(ry-o.vy)*k;
   const cos=Math.cos(c.a),sin=Math.sin(c.a),speed=Math.hypot(vx,vy),slip=Math.abs(-vx*sin+vy*cos),jolt=Math.hypot(vx-o.vx,vy-o.vy);
   o.cool-=dt;
@@ -2564,6 +2579,7 @@ function effects(dt){
    if(!o.boost){whoosh();if(c===mine)shake=4;}}
   o.boost=boosting;o.x=c.x;o.y=c.y;o.vx=vx;o.vy=vy;
  }
+ for(const p of picks){const have=!(p.wait>0);if(p.had&&!have&&racing){for(let j=0;j<14;j++)add(p.x,p.y,(Math.random()-.5)*170,(Math.random()-.5)*170,.35,3,j%2?'#5ff0ff':'#ffffff');if(mine&&Math.hypot(mine.x-p.x,mine.y-p.y)<60)tone(520,1040,.16,'square',.07);}p.had=have;}
  for(const p of parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.size=Math.max(.5,p.size+p.grow*dt);}
  parts=parts.filter(p=>p.life>0);shake=Math.max(0,shake-dt*24);
  engine(mine&&(racing||phase==='count')?Math.hypot(fxState[mine.i]?.vx||0,fxState[mine.i]?.vy||0):-1);
@@ -2579,7 +2595,7 @@ function goFull(){const d=document.documentElement;if(!matchMedia('(pointer:coar
 function screen_lock(){try{window.screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}
 function makeCar(i,cpu){
  const n=path.length,row=(i/2|0),k=(n-6-row*5)%n,a=path[k],b=path[(k+1)%n],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(i%2?1:-1)*20;
- return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,skill:.86+i*.025};
+ return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:2,draft:0,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,skill:.86+i*.025};
 }
 /* input bits: 1 left, 2 right, 4 gas, 8 brake, 16 nitro */
 function cpuInput(c){
@@ -2595,12 +2611,14 @@ function step(dt){
  const practice=phase==='practice';if(phase!=='race'&&!practice)return;clock+=dt;
  for(const c of cars){
   if(practice)c.nitro=3;
+  c.draft=Math.max(0,Math.min(1,(c.draft||0)+(towing(c)?dt*1.6:-dt*1.5)));const tow=Math.max(0,Math.min(1,(c.draft-.35)*2.5));
   const m=c.done?0:c.cpu?cpuInput(c):c.input;
   const nit=!!(m&16);if(nit&&!c.prev&&c.nitro>0&&c.boost<=0){c.nitro--;c.boost=1.1;}c.prev=nit;c.boost-=dt;
   let f=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a),s=-c.vx*Math.sin(c.a)+c.vy*Math.cos(c.a);
-  const top=(c.boost>0?340:235)*(c.cpu?c.skill:1);
+  const top=(c.boost>0?340:235)*(c.cpu?c.skill:1)+(c.boost>0?0:42*tow);
   const air=c.z>0;
   if(!air&&(m&4||c.boost>0))f+=(c.boost>0?480:270)*dt;
+  if(!air&&m&4&&f>100)f+=120*tow*dt;
   if(!air&&m&8)f-=(f>0?380:150)*dt;
   if(!air)f*=Math.exp(-((m&4)||c.boost>0?.35:1.4)*dt);f=Math.max(-70,Math.min(top,f));
   /* oil: the tyres let go and the car slides, but it still points where you steer it */
@@ -2624,6 +2642,9 @@ function step(dt){
   if(!c.done&&Math.floor(c.prog/n)>c.lap){c.lap++;c.last=clock-c.lapStart;c.lapStart=clock;if(!c.best||c.last<c.best)c.best=c.last;if(!practice)c.laps.push(c.last);}
   if(!practice&&!c.done&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);}
  }
+ for(const p of picks){if(p.wait>0){p.wait-=dt;continue;}
+  const c=cars.find(c=>!c.done&&c.z<8&&!onBridge(c)&&(practice||c.nitro<3)&&(c.x-p.x)**2+(c.y-p.y)**2<26*26);
+  if(c){if(!practice)c.nitro++;p.wait=6;}}
  /* each car is solid from nose to tail: two circles along its length, about the size it is drawn */
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j];
   if(Math.abs(a.x-b.x)>40||Math.abs(a.y-b.y)>40||Math.abs(a.z+deckLift(a)-b.z-deckLift(b))>=12)continue;
@@ -2632,7 +2653,7 @@ function step(dt){
   if(d>0&&d<24){const nx=dx/d,ny=dy/d,push=(24-d)/2;a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
    const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rel<0){a.vx+=nx*rel*.7;a.vy+=ny*rel*.7;b.vx-=nx*rel*.7;b.vy-=ny*rel*.7;}}}
  const humans=cars.filter(c=>!c.cpu);
- if(!practice&&humans.length&&humans.every(c=>c.done)){phase='done';saveTimes();fill();showResults();broadcast(true);}
+ if(!practice&&humans.length&&humans.every(c=>c.done)){phase='done';saveTimes();scoreSeries();fill();showResults();broadcast(true);}
 }
 function draw(){
  if(draw3())return;
@@ -2653,6 +2674,7 @@ function draw(){
   box(-2,-6,11,12,3,'#14213d');box(6,-5,2,10,1,'#9fd8ff');box(-8,-5,7,10,2,COLORS[c.i]);
   g.fillStyle='#fff';g.fillRect(9,-2,6,4);box(-19,-9,4,18,1,'#10131f');box(13,-7,3,4,1,'#fff6b0');box(13,3,3,4,1,'#fff6b0');
   g.restore();};
+ for(const p of picks){if(p.wait>0)continue;g.fillStyle='#22c7ea';g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(p.x,p.y,10,0,7);g.fill();g.stroke();}
  cars.filter(c=>!onBridge(c)).sort((a,b)=>a.z-b.z).forEach(car);
  if(deck){g.drawImage(deck,-M,-M,W+M*2,H+M*2);
   /* outline cars hidden under an overpass */
@@ -2669,14 +2691,15 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const lapOf=c=>Math.min(LAPS,Math.max(1,Math.floor(c.prog/path.length)+1));
 function place(c){const order=[...cars].sort((a,b)=>{const x=finishOrder.indexOf(a.i),y=finishOrder.indexOf(b.i);if(x>=0||y>=0)return(x<0?99:x)-(y<0?99:y);return b.prog-a.prog;});return order.indexOf(c)+1;}
 let hudText='';
+const roundTag=()=>{const z=mode==='guest'?guestSer:series;return z&&!z.done?`R${z.r+1}/4 · `:'';};
 function updateHud(){
  let html='';
  if(phase==='practice'){
   html=`<span style="color:${COLORS[myIndex]||'#fff'}">${myIndex<0?'WATCHING':'PRACTICE'}</span><span class="sp"></span><button data-snd>${muted?'Sound off':'Sound on'}</button>`;
  }else if(phase==='race'||phase==='count'){
   const shown=mode==='duo'?cars.slice(0,2):[cars[myIndex]].filter(Boolean);
-  const tag=c=>`<span style="color:${COLORS[c.i]}">${mode==='duo'?'P'+(c.i+1)+'  ':''}${['1ST','2ND','3RD','4TH'][place(c)-1]}  LAP ${lapOf(c)}/${LAPS}  NOS ${'▮'.repeat(c.nitro)||'0'}</span>`;
-  html=(shown[0]?tag(shown[0]):'<span>WATCHING</span>')+`<span class="sp"></span><span>${clock.toFixed(1)}</span><button data-snd>${muted?'Sound off':'Sound on'}</button><button data-quit>Quit</button><span class="sp"></span>`+(shown[1]?tag(shown[1]):'');
+  const tag=c=>`<span style="color:${COLORS[c.i]}">${mode==='duo'?'P'+(c.i+1)+'  ':''}${['1ST','2ND','3RD','4TH'][place(c)-1]}  LAP ${lapOf(c)}/${LAPS}  NOS ${'▮'.repeat(c.nitro)||'0'}${fxState[c.i]?.tow>.45?'  DRAFT':''}</span>`;
+  html=(shown[0]?tag(shown[0]):'<span>WATCHING</span>')+`<span class="sp"></span><span>${roundTag()}${clock.toFixed(1)}</span><button data-snd>${muted?'Sound off':'Sound on'}</button><button data-quit>Quit</button><span class="sp"></span>`+(shown[1]?tag(shown[1]):'');
  }
  if(html!==hudText){hud.innerHTML=html;hudText=html;}
 }
@@ -2747,7 +2770,7 @@ function home(){
  viewing=false;
  $('namebox').hidden=true;
  if(mode==='guest'){teardown();try{history.replaceState(null,'',location.pathname)}catch(_){}}
- mode='host';finishOrder=[];seats=seats.filter(c=>c.open!==false);fill();myIndex=seats.indexOf(me);held[0]=stickX[0]=0;
+ mode='host';series=null;finishOrder=[];seats=seats.filter(c=>c.open!==false);fill();myIndex=seats.indexOf(me);held[0]=stickX[0]=0;
  $('p2pad').hidden=true;buildPad($('p1pad'),0,COLORS[0],'one');
  phase='practice';clock=0;buildTrack(raceTrack);resetFx();cars=[];syncPractice();
  if(!peer&&!sandboxed)host();
@@ -2780,7 +2803,7 @@ function lobby(){
  const url=joinUrl();
  if(tucked){screen(`<button class="pill" data-a="tuck">${TRACKS[raceTrack].name} · ${seats.length}/4 · Show join card</button>`,true);return;}
  screen(`<div class="card"><div>${url?`<button class="qrbtn" data-a="share" aria-label="Share the join link">${qrHtml(url)}</button>`:`<div class="wait">${netNote||'Making your join code…'}</div>`}<p id="qrnote">${!url?'Scan to join':sandboxed?'Online version · tap to share':'Scan or tap to share'}</p></div>
- <div class="side">${driverList(seats.length,myIndex)}${seatBits()}<button class="main" data-a="go">Start race</button>
+ <div class="side">${driverList(seats.length,myIndex)}${seatBits()}<button class="main" data-a="go">Start race</button><button data-a="series">4-race championship</button>
  ${trackCard(raceTrack)}${netNote?'\n <button data-a="retry">Retry join code</button>':''}</div><button class="x" data-a="tuck" aria-label="Hide join card">✕</button></div>`,true);
 }
 function startRace(m){
@@ -2794,11 +2817,33 @@ function startRace(m){
  buildPad($('p1pad'),0,COLORS[0],m==='duo'?'l':'one');if(m==='duo')buildPad($('p2pad'),1,COLORS[1],'r');
  $('p2pad').hidden=m!=='duo';resetFx();phase='count';count=3;menu.hidden=true;
 }
+/* a championship: four tracks in a row, points by finishing place. People keep their points if they swap cars. */
+const POINTS=[10,7,5,3],ROUNDS=4;
+let series=null,guestSer=null;
+function startSeries(){series={r:0,done:false,tracks:Array.from({length:ROUNDS},(_,i)=>(raceTrack+i)%TRACKS.length),rows:new Map(),last:[]};startRace('host');}
+function scoreSeries(){
+ if(!series||series.done)return;
+ for(const row of series.rows.values())row.gain=0;
+ series.last=[...cars].map(c=>{const who=c.cpu&&!roster[c.i]?null:roster[c.i]||null,key=who||'cpu'+c.i;
+  const row=series.rows.get(key)||{who,pts:0,gain:0};row.color=c.i;row.gain=POINTS[place(c)-1];row.pts+=row.gain;series.rows.set(key,row);return row;});
+ if(++series.r>=ROUNDS)series.done=true;else raceTrack=series.tracks[series.r];
+}
+/* what every phone shows: people, plus the computer cars still in it, best first */
+function standings(){
+ if(mode==='guest')return guestSer;if(!series)return null;
+ const rows=[...series.rows.values()].filter(r=>r.who||series.last.includes(r)).sort((a,b)=>b.pts-a.pts||b.gain-a.gain)
+  .map(r=>[r.who?r.who.name||NAMES[r.color]:NAMES[r.color]+' (CPU)',r.color,r.pts,r.gain]);
+ return{r:series.r,done:series.done,next:TRACKS[raceTrack].name,rows};
+}
+function seriesTable(z){
+ return `<p class="round">${z.done?'Final standings':`Championship · race ${z.r} of ${ROUNDS}`}</p><table class="res pts">${z.rows.map(([nm,col,pts,gain],i)=>`<tr style="color:${COLORS[col]||'#fff'}"><td>${i+1}</td><td class="who">${nm}</td><td>${gain?'+'+gain:''}</td><td><b>${pts}</b></td></tr>`).join('')}</table>`;
+}
 function renderResults(){
  if(viewing)return;
  const order=[...cars].sort((a,b)=>place(a)-place(b)),mine=mode==='duo'?-1:myIndex;
  const rows=order.map((c,i)=>`<tr style="color:${COLORS[c.i]}"><td>${i+1}</td><td class="who">${nameOf(c.i)}${c.cpu?' (CPU)':c.i===mine?' (you)':''}</td>${[0,1,2].map(k=>`<td>${fmt(c.laps[k])}</td>`).join('')}<td>${c.done?fmt(c.done):'–'}</td></tr>`).join('');
- screen(`<div class="col wide"><h1>FINISH</h1><table class="res"><tr><th></th><th class="who">Driver</th><th>Lap 1</th><th>Lap 2</th><th>Lap 3</th><th>Race</th></tr>${rows}</table></div><div class="col side"><div class="two"><button data-a="name">✎ ${myName||'Set your name'}</button>${recordsBtn()}</div>${seatBits()}${mode==='guest'?`<p>${!guestSeated?'You\u2019re watching the next race':myIndex<0?'You\u2019re in the next race':'Waiting for the host'}</p><button data-a="home">Leave</button>`:`${trackCard(raceTrack)}<button class="main" data-a="again">Race again</button><button data-a="home">Back to practice</button>`}</div>`);
+ const z=standings();
+ screen(`<div class="col wide"><h1>${z&&z.done&&z.rows[0]?z.rows[0][0]+' WINS':'FINISH'}</h1><table class="res"><tr><th></th><th class="who">Driver</th><th>Lap 1</th><th>Lap 2</th><th>Lap 3</th><th>Race</th></tr>${rows}</table></div><div class="col side"><div class="two"><button data-a="name">✎ ${myName||'Set your name'}</button>${recordsBtn()}</div>${z?seriesTable(z):''}${seatBits()}${mode==='guest'?`<p>${!guestSeated?'You\u2019re watching the next race':myIndex<0?'You\u2019re in the next race':'Waiting for the host'}</p><button data-a="home">Leave</button>`:z&&!z.done?`<button class="main" data-a="again">Next: ${z.next}</button><button data-a="home">End championship</button>`:z?`<button class="main" data-a="series">New championship</button><button data-a="home">Back to practice</button>`:`${trackCard(raceTrack)}<button class="main" data-a="again">Race again</button><button data-a="home">Back to practice</button>`}</div>`);
 }
 function showResults(){renderResults();confetti();}
 /* tapping the QR code opens the share sheet (AirDrop, Messages, copy) */
@@ -2824,7 +2869,7 @@ menu.addEventListener('click',e=>{
  else if(a==='rback')closeRecords();
  else if(a==='copy'){const b=e.target;(navigator.clipboard?.writeText(joinUrl())||Promise.reject()).then(()=>b.textContent='Copied',()=>b.textContent=joinUrl());}
  else if(a==='retry'){teardown();home();}
- else if(a==='home')home();else if(a==='duo')startRace('duo');else if(a==='again')startRace(mode);else if(a==='go')startRace('host');
+ else if(a==='home')home();else if(a==='duo')startRace('duo');else if(a==='again')startRace(mode);else if(a==='go'){series=null;startRace('host');}else if(a==='series')startSeries();
 });
 
 /* ---------- all-time records, kept on the server ---------- */
@@ -2849,7 +2894,7 @@ function saveTimes(){
 }
 
 /* ---------- local multiplayer (PeerJS, needs a normal web host) ---------- */
-const PREFIX='dustloop-v10-';
+const PREFIX='dustloop-v11-';
 const PeerClass=()=>window.__Peer||window.Peer;
 function netError(msg){teardown();phase='menu';cars=[];screen(`<div class="col"><p>${msg}</p><button class="main" data-a="home">Practice on your own</button></div>`);}
 function host(){
@@ -2884,7 +2929,7 @@ function host(){
 let lastCast=0;
 function broadcast(force){
  const list=mode==='host'?guests():[];if(!list.length)return;const now=performance.now();if(!force&&now-lastCast<50)return;lastCast=now;
- const s={t:'s',track:trackNo,phase,clock,count,fin:finishOrder,cars:cars.map(c=>[c.x,c.y,c.a,c.nitro,c.boost,c.prog,c.done,c.cpu?1:0,c.z,c.idx,c.lap,c.lapStart,c.best,c.last,c.laps]),names:[0,1,2,3].map(nameOf),watch:watchList()};
+ const s={t:'s',track:trackNo,phase,clock,count,fin:finishOrder,cars:cars.map(c=>[c.x,c.y,c.a,c.nitro,c.boost,c.prog,c.done,c.cpu?1:0,c.z,c.idx,c.lap,c.lapStart,c.best,c.last,c.laps]),names:[0,1,2,3].map(nameOf),watch:watchList(),pk:picks.map(p=>p.wait>0?0:1),ser:standings()};
  list.forEach(c=>{if(c.open)c.send({...s,you:drivers().indexOf(c),seated:seats.includes(c)});});
 }
 function join(code){
@@ -2903,6 +2948,8 @@ function join(code){
 function guestCard(){if(viewing)return;screen(`<div class="card"><div class="side"><p>${guestSeated?'You\u2019re in. Practice until the host starts.':'You\u2019re watching. You\u2019ll get the next open seat.'}</p>${driverList(cars.length,myIndex)}${seatBits()}<button data-a="home">Leave</button></div></div>`,true);}
 function applyState(d){
  if(d.track!==trackNo||!bg)buildTrack(d.track);
+ (d.pk||[]).forEach((v,i)=>{if(picks[i])picks[i].wait=v?0:1;});
+ const z=d.ser;guestSer=z&&Array.isArray(z.rows)?{r:+z.r,done:!!z.done,next:clean(z.next)&&String(z.next).replace(/[<>&"'`]/g,''),rows:z.rows.map(r=>[String(r[0]).replace(/[<>&"'`]/g,'').slice(0,18),+r[1],+r[2],+r[3]])}:null;
  const was=phase,had=cars.length,mine=myIndex,oldNames=guestNames.join(),oldSeats=guestSeated+'|'+guestWatch.join();
  guestWatch=(Array.isArray(d.watch)?d.watch:[]).map(clean);guestSeated=!!d.seated;const moved=oldSeats!==guestSeated+'|'+guestWatch.join();
  guestNames=(Array.isArray(d.names)?d.names:[]).map(clean);const renamed=oldNames!==guestNames.join();
@@ -2999,6 +3046,13 @@ function car3(P,c,z){
  const parts2=[[-7,0,()=>box(-10,3,-7,7,11,18,'#24365c',1.5)],[-16,0,()=>{box(-17,-13,-7,-5,11,15,'#15151a');box(-17,-13,5,7,11,15,'#15151a');box(-19,-14,-10,10,15,17,col,1.15);}]];
  parts2.sort((a,b)=>depth(b[0],b[1])-depth(a[0],a[1])).forEach(o=>o[2]());
 }
+function can(P,p){
+ const bob=still?0:Math.sin(performance.now()/220+p.x)*3,a=project(P,p.x,p.y,0),b=project(P,p.x,p.y,20+bob);if(!a||!b)return;const k=P.f/a[2];
+ g.fillStyle='rgba(95,240,255,.35)';g.beginPath();g.ellipse(a[0],a[1],17*k,11*k,0,0,7);g.fill();
+ g.save();g.translate(b[0],b[1]);g.scale(k*1.25,k*1.25);
+ g.fillStyle='#0b2b3d';g.fillRect(-8,-12,16,23);g.fillStyle='#22c7ea';g.fillRect(-6,-10,12,19);g.fillStyle='#bff7ff';g.fillRect(-3,-15,6,4);
+ g.fillStyle='#fff';g.beginPath();g.moveTo(2,-9);g.lineTo(-5,1);g.lineTo(0,1);g.lineTo(-2,8);g.lineTo(5,-2);g.lineTo(0,-2);g.fill();g.restore();
+}
 function deckLift(c){if(!onBridge(c))return 0;for(const b of bridges){const k=apart(b.i,c.idx);if(k<=b.half)return 24*Math.min(1,(b.half-k)/(b.half*.45));}return 0;}
 function draw3(){
  const show=gl&&!gl.isContextLost()&&bg&&floor3;gc.hidden=!show;if(!show){cam=null;return false;}
@@ -3014,6 +3068,7 @@ function draw3(){
  for(const j of ramps){const v=path[j],u=path[(j+1)%n],a=Math.atan2(u[1]-v[1],u[0]-v[0]),co=Math.cos(a),si=Math.sin(a),hw=t.w/2-5,at=(fx,sy,z)=>[v[0]+co*fx-si*sy,v[1]+si*fx+co*sy,z];
   const d=sub(P,v[0],v[1],0);add3(d+30,()=>{for(const e of[-hw,hw])poly(P,[at(-20,e,0),at(16,e,0),at(16,e,11)],'#6b4526');poly(P,[at(16,-hw,0),at(16,hw,0),at(16,hw,11),at(16,-hw,11)],'#7a5230');
    poly(P,[at(-20,-hw,0),at(-20,hw,0),at(16,hw,11),at(16,-hw,11)],'#d9a864');poly(P,[at(11,-hw,9.5),at(11,hw,9.5),at(16,hw,11),at(16,-hw,11)],'#ffcb2f');});}
+ for(const p of picks){if(p.wait>0)continue;add3(sub(P,p.x,p.y,0)+8,()=>can(P,p));}
  let deckFar=-1e9;
  for(const b of bridges)for(let k=-b.half;k<b.half;k+=2){const seg=[k,Math.min(b.half,k+2)].map(q=>{const i=(b.i+q+n)%n,v=path[i],u=path[(i+1)%n],a=Math.atan2(u[1]-v[1],u[0]-v[0]),z=24*Math.min(1,(b.half-Math.abs(q))/(b.half*.45)),o=(t.w+12)/2,nx=-Math.sin(a)*o,ny=Math.cos(a)*o;return{l:[v[0]+nx,v[1]+ny,z],r:[v[0]-nx,v[1]-ny,z]};});
   const [A,B]=seg,d=sub(P,(A.l[0]+B.r[0])/2,(A.l[1]+B.r[1])/2,(A.l[2]+B.r[2])/2);deckFar=Math.max(deckFar,d);
