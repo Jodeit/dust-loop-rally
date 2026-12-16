@@ -2693,9 +2693,11 @@ function updateHud(){
  }
  if(html!==hudText){hud.innerHTML=html;hudText=html;}
 }
+/* the live timing board covered too much of the track; flip this to bring it back */
+const SHOW_BOARD=false;
 let boardText='';
 function updateBoard(){
- const el=$('board'),show=(phase==='race'||phase==='practice')&&cars.length;el.hidden=!show;if(!show)return;
+ const el=$('board'),show=SHOW_BOARD&&(phase==='race'||phase==='practice')&&cars.length;el.hidden=!show;if(!show)return;
  const racing=phase==='race',list=[...cars];if(racing)list.sort((a,b)=>place(a)-place(b));else list.sort((a,b)=>(a.best||1e9)-(b.best||1e9));
  const html=`<table><tr><th></th><th></th><th>${racing?'LAP':''}</th><th>TIME</th><th>LAST</th><th>BEST</th></tr>`+list.map((c,i)=>`<tr><td>${i+1}</td><td class="who" style="color:${COLORS[c.i]}">${nameOf(c.i)}</td><td>${racing?(c.done?'FIN':lapOf(c)+'/'+LAPS):''}</td><td>${c.done?fmt(c.done):Math.max(0,clock-c.lapStart).toFixed(1)}</td><td>${fmt(c.last)}</td><td>${fmt(c.best)}</td></tr>`).join('')+'</table>';
  if(html!==boardText){el.innerHTML=html;boardText=html;}
