@@ -2554,7 +2554,7 @@ function goFull(){const d=document.documentElement;if(!matchMedia('(pointer:coar
 function screen_lock(){try{window.screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}
 function makeCar(i,cpu){
  const n=path.length,row=(i/2|0),k=(n-6-row*5)%n,a=path[k],b=path[(k+1)%n],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(i%2?1:-1)*20;
- return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,spin:1,prev:false,input:0,done:0,skill:.86+i*.025};
+ return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,skill:.86+i*.025};
 }
 /* input bits: 1 left, 2 right, 4 gas, 8 brake, 16 nitro */
 function cpuInput(c){
@@ -2578,13 +2578,13 @@ function step(dt){
   if(!air&&(m&4||c.boost>0))f+=(c.boost>0?480:270)*dt;
   if(!air&&m&8)f-=(f>0?380:150)*dt;
   if(!air)f*=Math.exp(-((m&4)||c.boost>0?.35:1.4)*dt);f=Math.max(-70,Math.min(top,f));
-  /* oil: the tyres let go, the car fishtails and the steering goes vague */
-  c.oil-=dt;if(!air&&c.oil<=0&&Math.abs(f)>70&&slicks.some(o=>(o.x-c.x)**2+(o.y-c.y)**2<22*22)){c.oil=1.6;c.spin=(c.i+c.lap)%2?1:-1;}
+  /* oil: the tyres let go and the car slides, but it still points where you steer it */
+  c.oil-=dt;if(!air&&c.oil<=0&&Math.abs(f)>70&&slicks.some(o=>(o.x-c.x)**2+(o.y-c.y)**2<22*22))c.oil=1.6;
   const oiled=c.oil>.8&&!air;
   if(!air)s*=Math.exp(-(oiled?.5:t.grip)*dt);
   const steer=(!c.done&&!c.cpu&&c.steer)||((m&2?1:0)-(m&1?1:0));
-  const turn=steer*3.6*(air?.3:1)*Math.min(1,Math.abs(f)/70)*(f<0?-1:1)*(oiled?.45:1);
-  c.a+=(turn+(oiled?c.spin*5*(c.oil-.8):0))*dt;
+  const turn=steer*3.6*(air?.3:1)*Math.min(1,Math.abs(f)/70)*(f<0?-1:1);
+  c.a+=turn*dt;
   c.vx=Math.cos(c.a)*f-Math.sin(c.a)*s;c.vy=Math.sin(c.a)*f+Math.cos(c.a)*s;
   /* turning drags grip toward the old heading for a dirt slide */
   c.vx+=Math.sin(c.a)*turn*f*dt*.55;c.vy-=Math.cos(c.a)*turn*f*dt*.55;
