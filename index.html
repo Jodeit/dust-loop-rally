@@ -48,7 +48,7 @@ p{margin:0;color:var(--muted)}
 .card{pointer-events:auto;display:flex;gap:12px;align-items:center;margin:auto;padding:10px 12px;border-radius:16px;background:rgba(10,16,32,.86);box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .card .side{display:flex;flex-direction:column;gap:6px;width:190px}
 .card button{padding:7px 10px;font-size:12px}
-.card .row{display:flex;gap:6px}.card .row button{flex:1;padding:6px 4px;font-size:11px;word-break:break-all}
+.card .row{display:flex;gap:6px}.card .row button{flex:1 1 auto;padding:6px 4px;font-size:11px;overflow-wrap:anywhere}
 .card ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;text-align:left;font:12px var(--disp)}
 .card li{display:flex;align-items:center;gap:5px;white-space:nowrap}.card li i{width:9px;height:9px;border-radius:50%;flex:none}.card li.open{opacity:.4}
 .card #qr,.card .wait{width:min(132px,36vh);margin:0 auto}.card .wait{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px dashed rgba(255,255,255,.3);border-radius:10px;font-size:13px;box-sizing:border-box;padding:8px}
@@ -2673,7 +2673,7 @@ function lobby(){
  screen(`<div class="card"><div>${url?qrHtml(url):`<div class="wait">${netNote||'Making your join code…'}</div>`}<p>${sandboxed?'Scan for the online version':'Scan to join'}</p></div>
  <div class="side">${driverList(conns.length+1,0)}<button class="main" data-a="go">Start race</button>
  <div class="pick"><button data-a="prev" aria-label="Previous track">◀</button><span>${TRACKS[raceTrack].name}<small>${raceTrack+1} of ${TRACKS.length}</small></span><button data-a="next" aria-label="Next track">▶</button></div>
- <div class="row">${netNote?'<button data-a="retry">Retry</button>':url?'<button data-a="copy">Copy link</button>':''}${conns.length?'':'<button data-a="duo">2 on 1 phone</button>'}<button data-a="tuck">Hide</button></div></div></div>`,true);
+ <div class="row">${netNote?'<button data-a="retry">Retry</button>':url?'<button data-a="copy">Copy link</button>':''}${conns.length?'':'<button data-a="duo">2 players</button>'}<button data-a="tuck">Hide</button></div></div></div>`,true);
 }
 function startRace(m){
  if(m==='duo')teardown();
