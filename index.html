@@ -2587,9 +2587,9 @@ const beep=(f,d)=>tone(f,f,d,'square',.07),thud=()=>tone(130,40,.14,'triangle',.
 function goFull(){const d=document.documentElement;if(!matchMedia('(pointer:coarse)').matches||document.fullscreenElement)return;
  try{const p=(d.requestFullscreen||d.webkitRequestFullscreen)?.call(d);p?.then?.(()=>screen_lock()).catch(()=>{});}catch(_){}}
 function screen_lock(){try{window.screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}
-function makeCar(i,cpu){
- const n=path.length,row=(i/2|0),k=(n-6-row*5)%n,a=path[k],b=path[(k+1)%n],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(i%2?1:-1)*20;
- return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,draft:0,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,skill:.86+i*.025};
+function makeCar(i,cpu,slot=i){
+ const n=path.length,row=(slot/2|0),k=(n-6-row*5)%n,a=path[k],b=path[(k+1)%n],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(slot%2?1:-1)*20;
+ return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,draft:0,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,skill:.9+i*.025};
 }
 /* input bits: 1 left, 2 right, 4 gas, 8 brake, 16 nitro */
 function cpuInput(c){
@@ -2803,7 +2803,8 @@ function startRace(m){
  mode=m;buildTrack(raceTrack);finishOrder=[];held[0]=held[1]=0;
  seats=seats.filter(c=>c.open!==false);fill();roster=seats.slice();
  const humans=m==='duo'?2:roster.length;myIndex=m==='duo'?0:roster.indexOf(me);
- cars=[0,1,2,3].map(i=>makeCar(i,i>=humans));
+ /* the computer cars start at the front; people have to come through from behind */
+ cars=[0,1,2,3].map(i=>makeCar(i,i>=humans,(i+4-humans)%4));
  buildPad($('p1pad'),0,COLORS[0],m==='duo'?'l':'one');if(m==='duo')buildPad($('p2pad'),1,COLORS[1],'r');
  $('p2pad').hidden=m!=='duo';resetFx();phase='count';count=3;menu.hidden=true;
 }
