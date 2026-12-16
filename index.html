@@ -2624,8 +2624,12 @@ function step(dt){
   if(!c.done&&Math.floor(c.prog/n)>c.lap){c.lap++;c.last=clock-c.lapStart;c.lapStart=clock;if(!c.best||c.last<c.best)c.best=c.last;if(!practice)c.laps.push(c.last);}
   if(!practice&&!c.done&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);}
  }
- for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
-  if(d>0&&d<24&&Math.abs(a.z-b.z)<10&&onBridge(a)===onBridge(b)){const nx=dx/d,ny=dy/d,push=(24-d)/2;a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
+ /* each car is solid from nose to tail: two circles along its length, about the size it is drawn */
+ for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j];
+  if(Math.abs(a.x-b.x)>40||Math.abs(a.y-b.y)>40||Math.abs(a.z+deckLift(a)-b.z-deckLift(b))>=12)continue;
+  let dx=0,dy=0,d=1e9;
+  for(const p of[-6,6])for(const q of[-6,6]){const ex=b.x+Math.cos(b.a)*q-a.x-Math.cos(a.a)*p,ey=b.y+Math.sin(b.a)*q-a.y-Math.sin(a.a)*p,e=Math.hypot(ex,ey);if(e<d){d=e;dx=ex;dy=ey;}}
+  if(d>0&&d<24){const nx=dx/d,ny=dy/d,push=(24-d)/2;a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
    const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rel<0){a.vx+=nx*rel*.7;a.vy+=ny*rel*.7;b.vx-=nx*rel*.7;b.vy-=ny*rel*.7;}}}
  const humans=cars.filter(c=>!c.cpu);
  if(!practice&&humans.length&&humans.every(c=>c.done)){phase='done';saveTimes();fill();showResults();broadcast(true);}
