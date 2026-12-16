@@ -56,6 +56,7 @@ p{margin:0;color:var(--muted)}
 #menu.lobby .pill{pointer-events:auto;position:absolute;top:44px;background:rgba(10,16,32,.8);font-size:12px;padding:6px 12px}
 .pick{display:flex;align-items:center;gap:4px}.card .pick button{padding:7px 11px}
 .pick span{flex:1;font:12px var(--disp);line-height:1.15}.pick small{display:block;font:10px var(--body);color:var(--muted)}
+.card,#menu.lobby .pill{transition:opacity .18s}.card.see,#menu.lobby .pill.see{opacity:.2}
 #qr{background:#fff;padding:9px;border-radius:10px;width:min(210px,56vh);margin:0 auto}
 #qr svg{display:block;width:100%;height:auto}
 code{font:11px ui-monospace,monospace;word-break:break-all;user-select:text;-webkit-user-select:text}
@@ -2754,6 +2755,12 @@ function applyState(d){
 
 buildPad($('p1pad'),0,COLORS[0],'one');
 let wasDriving=false,padCol=0,last=performance.now(),acc=0;
+/* fade the lobby card while your own car is underneath it */
+function peek(){
+ const el=!menu.hidden&&menu.className==='lobby'&&menu.firstElementChild,c=cars[myIndex];if(!el||!c)return;
+ const v=cv.getBoundingClientRect(),k=Math.min(v.width/W,v.height/H),x=v.left+(v.width-W*k)/2+c.x*k,y=v.top+(v.height-H*k)/2+c.y*k,r=el.getBoundingClientRect(),m=24*k;
+ el.classList.toggle('see',x>r.left-m&&x<r.right+m&&y>r.top-m&&y<r.bottom+m);
+}
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
  if(mode==='guest'){for(const c of cars){const k=Math.min(1,dt*18);c.x+=(c.tx-c.x)*k;c.y+=(c.ty-c.y)*k;}sendInput();}
@@ -2762,7 +2769,7 @@ function frame(now){
  if(padCol!==myIndex){padCol=myIndex;$('p1pad').style.setProperty('--col',COLORS[myIndex]);}
  const driving=phase==='race'||phase==='count'||phase==='practice';if(!driving&&wasDriving){$('p1pad').reset?.();$('p2pad').reset?.();}wasDriving=driving;$('p1pad').style.display=driving?'':'none';$('p2pad').style.display=driving?'':'none';
  effects(dt);
- draw();updateHud();requestAnimationFrame(frame);
+ peek();draw();updateHud();requestAnimationFrame(frame);
 }
 /* iOS Safari ignores user-scalable=no, so cancel its double-tap and pinch zoom here */
 let lastTap=0;
