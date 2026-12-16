@@ -2541,6 +2541,8 @@ function findSlicks(t){
    const a=path[i],b=path[(i+1)%n],an=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(picks.length%2?1:-1)*t.w*.14;
    used.push(i);picks.push({x:a[0]-Math.sin(an)*side,y:a[1]+Math.cos(an)*side,wait:0,had:true});break;}}
 }
+/* cans are for the chasing pack: whoever is in front drives straight through them */
+const leads=c=>phase==='race'&&place(c)===1;
 /* slipstream: another car close ahead, going your way, punches a hole in the air */
 function towing(c){
  if(c.z>0)return false;const cos=Math.cos(c.a),sin=Math.sin(c.a);
@@ -2643,7 +2645,7 @@ function step(dt){
   if(!practice&&!c.done&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);}
  }
  for(const p of picks){if(p.wait>0){p.wait-=dt;continue;}
-  const c=cars.find(c=>!c.done&&c.z<8&&!onBridge(c)&&(practice||c.nitro<3)&&(c.x-p.x)**2+(c.y-p.y)**2<26*26);
+  const c=cars.find(c=>!c.done&&c.z<8&&!onBridge(c)&&(practice||c.nitro<3&&!leads(c))&&(c.x-p.x)**2+(c.y-p.y)**2<26*26);
   if(c){if(!practice)c.nitro++;p.wait=6;}}
  /* each car is solid from nose to tail: two circles along its length, about the size it is drawn */
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j];
@@ -3048,8 +3050,9 @@ function car3(P,c,z){
 }
 function can(P,p){
  const bob=still?0:Math.sin(performance.now()/220+p.x)*3,a=project(P,p.x,p.y,0),b=project(P,p.x,p.y,20+bob);if(!a||!b)return;const k=P.f/a[2];
- g.fillStyle='rgba(95,240,255,.35)';g.beginPath();g.ellipse(a[0],a[1],17*k,11*k,0,0,7);g.fill();
- g.save();g.translate(b[0],b[1]);g.scale(k*1.25,k*1.25);
+ const locked=cars[myIndex]&&leads(cars[myIndex]);
+ if(!locked){g.fillStyle='rgba(95,240,255,.35)';g.beginPath();g.ellipse(a[0],a[1],17*k,11*k,0,0,7);g.fill();}
+ g.save();g.globalAlpha=locked?.3:1;g.translate(b[0],b[1]);g.scale(k*1.25,k*1.25);
  g.fillStyle='#0b2b3d';g.fillRect(-8,-12,16,23);g.fillStyle='#22c7ea';g.fillRect(-6,-10,12,19);g.fillStyle='#bff7ff';g.fillRect(-3,-15,6,4);
  g.fillStyle='#fff';g.beginPath();g.moveTo(2,-9);g.lineTo(-5,1);g.lineTo(0,1);g.lineTo(-2,8);g.lineTo(5,-2);g.lineTo(0,-2);g.fill();g.restore();
 }
