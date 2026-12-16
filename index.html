@@ -2437,7 +2437,7 @@ function buildTrack(i){
  trackNo=i;const t=TRACKS[i],p=t.pts,n=p.length;path=[];
  for(let s=0;s<n;s++){const a=p[(s+n-1)%n],b=p[s],c=p[(s+1)%n],d=p[(s+2)%n];
   for(let k=0;k<16;k++){const u=k/16,f=j=>.5*(2*b[j]+(c[j]-a[j])*u+(2*a[j]-5*b[j]+4*c[j]-d[j])*u*u+(3*b[j]-a[j]-3*c[j]+d[j])*u*u*u);path.push([f(0),f(1)]);}}
- findFeatures(t);
+ findFeatures(t);findSlicks(t);
  bg=document.createElement('canvas');bg.width=(W+M*2)*1.5;bg.height=(H+M*2)*1.5;const q=bg.getContext('2d');q.scale(1.5,1.5);q.translate(M,M);
  let r=11+i;const rnd=()=>(r=r*16807%2147483647)/2147483647,pick=a=>a[rnd()*a.length|0];
  const dot=(x,y,rad,c)=>{q.fillStyle=c;q.beginPath();q.arc(x,y,rad,0,7);q.fill();};
@@ -2470,6 +2470,11 @@ function buildTrack(i){
  for(const j of ramps){const v=path[j],u=path[(j+1)%path.length],an=Math.atan2(u[1]-v[1],u[0]-v[0]),hw=t.w/2-5;q.save();q.translate(v[0],v[1]);q.rotate(an);
   q.fillStyle='rgba(0,0,0,.35)';q.fillRect(14,-hw+4,12,hw*2);const gr=q.createLinearGradient(-20,0,16,0);gr.addColorStop(0,'#7a5230');gr.addColorStop(1,'#f0c27a');q.fillStyle=gr;q.fillRect(-20,-hw,36,hw*2);
   q.fillStyle='#ffcb2f';q.fillRect(12,-hw,5,hw*2);q.fillStyle='#fff';for(const y of[-hw*.5,0,hw*.5]){q.beginPath();q.moveTo(-12,y-7);q.lineTo(2,y);q.lineTo(-12,y+7);q.lineTo(-7,y);q.fill();}q.restore();}
+ for(const o of slicks){q.save();q.translate(o.x,o.y);q.rotate(o.a);
+  const blob=(x,y,rx,ry,c)=>{q.fillStyle=c;q.beginPath();q.ellipse(x,y,rx,ry,0,0,7);q.fill();};
+  for(const [x,y,rx,ry] of[[0,0,23,15],[13,6,12,9],[-15,-5,11,8],[24,-8,4,3],[-24,9,3.5,3]])blob(x,y,rx,ry,'#0d0b12');
+  q.lineWidth=2.5;for(const [r,c] of[[15,'rgba(120,80,255,.75)'],[10.5,'rgba(60,200,220,.7)'],[6,'rgba(255,200,90,.6)']]){q.strokeStyle=c;q.beginPath();q.ellipse(-2,0,r,r*.6,0,.4,4.2);q.stroke();}
+  blob(-8,-6,5,2.5,'rgba(255,255,255,.55)');q.restore();}
  deck=null;
  if(bridges.length){deck=document.createElement('canvas');deck.width=(W+M*2)*1.5;deck.height=(H+M*2)*1.5;const d=deck.getContext('2d');d.scale(1.5,1.5);d.translate(M,M);
   const n=path.length;
@@ -2479,7 +2484,7 @@ function buildTrack(i){
  }
  skid=document.createElement('canvas');skid.width=W+M*2;skid.height=H+M*2;
 }
-let bridges=[],ramps=[],deck=null;
+let bridges=[],ramps=[],slicks=[],deck=null;
 const apart=(a,b)=>{const n=path.length,d=Math.abs(a-b)%n;return Math.min(d,n-d);};
 function findFeatures(t){
  const n=path.length,at=i=>path[(i+n)%n];bridges=[];ramps=[];
@@ -2491,6 +2496,18 @@ function findFeatures(t){
  if(t.leap){for(const b of bridges)ramps.push((b.i-Math.round(78/step)+n)%n);bridges=[];return;}
  /* ramps are placed by hand, on straights long enough to land on */
  for(const [x,y] of t.at||[]){let best=0;path.forEach((v,k)=>{if(Math.hypot(v[0]-x,v[1]-y)<Math.hypot(at(best)[0]-x,at(best)[1]-y))best=k;});ramps.push(best);}
+}
+/* up to three oil slicks, each well clear of the start, jumps, landings and crossings, and off to one side */
+function findSlicks(t){
+ const n=path.length,used=[];slicks=[];
+ const far=(p,i,d)=>Math.hypot(path[(i+n)%n][0]-p[0],path[(i+n)%n][1]-p[1])>d;
+ const ok=i=>{const p=path[i];if(apart(i,0)<26||!far(p,n-8,130))return false;
+  for(const r of ramps)for(let k=-4;k<=22;k+=2)if(!far(p,r+k,70))return false;
+  for(let k=0;k<n;k+=2)if(apart(i,k)>20&&!far(p,k,t.w*1.3))return false;
+  return used.every(u=>far(p,u,190));};
+ for(const at of[.27,.55,.8]){for(let k=0;k<n*.12;k++){const i=(Math.round(at*n)+(k%2?k+1>>1:-(k>>1))+n)%n;if(!ok(i))continue;
+   const a=path[i],b=path[(i+1)%n],an=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(used.length%2?1:-1)*t.w*.2;
+   used.push(i);slicks.push({x:a[0]-Math.sin(an)*side,y:a[1]+Math.cos(an)*side,a:an});break;}}
 }
 const onBridge=c=>bridges.some(b=>apart(b.i,c.idx)<=b.half);
 function resetFx(){parts=[];fxState=[];shake=0;if(skid)skid.getContext('2d').clearRect(0,0,skid.width,skid.height);}
@@ -2537,7 +2554,7 @@ function goFull(){const d=document.documentElement;if(!matchMedia('(pointer:coar
 function screen_lock(){try{window.screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}
 function makeCar(i,cpu){
  const n=path.length,row=(i/2|0),k=(n-6-row*5)%n,a=path[k],b=path[(k+1)%n],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(i%2?1:-1)*20;
- return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,prev:false,input:0,done:0,skill:.86+i*.025};
+ return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,spin:1,prev:false,input:0,done:0,skill:.86+i*.025};
 }
 /* input bits: 1 left, 2 right, 4 gas, 8 brake, 16 nitro */
 function cpuInput(c){
@@ -2561,10 +2578,13 @@ function step(dt){
   if(!air&&(m&4||c.boost>0))f+=(c.boost>0?480:270)*dt;
   if(!air&&m&8)f-=(f>0?380:150)*dt;
   if(!air)f*=Math.exp(-((m&4)||c.boost>0?.35:1.4)*dt);f=Math.max(-70,Math.min(top,f));
-  if(!air)s*=Math.exp(-t.grip*dt);
+  /* oil: the tyres let go, the car fishtails and the steering goes vague */
+  c.oil-=dt;if(!air&&c.oil<=0&&Math.abs(f)>70&&slicks.some(o=>(o.x-c.x)**2+(o.y-c.y)**2<22*22)){c.oil=1.6;c.spin=(c.i+c.lap)%2?1:-1;}
+  const oiled=c.oil>.8&&!air;
+  if(!air)s*=Math.exp(-(oiled?.5:t.grip)*dt);
   const steer=(!c.done&&!c.cpu&&c.steer)||((m&2?1:0)-(m&1?1:0));
-  const turn=steer*3.6*(air?.3:1)*Math.min(1,Math.abs(f)/70)*(f<0?-1:1);
-  c.a+=turn*dt;
+  const turn=steer*3.6*(air?.3:1)*Math.min(1,Math.abs(f)/70)*(f<0?-1:1)*(oiled?.45:1);
+  c.a+=(turn+(oiled?c.spin*5*(c.oil-.8):0))*dt;
   c.vx=Math.cos(c.a)*f-Math.sin(c.a)*s;c.vy=Math.sin(c.a)*f+Math.cos(c.a)*s;
   /* turning drags grip toward the old heading for a dirt slide */
   c.vx+=Math.sin(c.a)*turn*f*dt*.55;c.vy-=Math.cos(c.a)*turn*f*dt*.55;
@@ -2795,7 +2815,7 @@ function saveTimes(){
 }
 
 /* ---------- local multiplayer (PeerJS, needs a normal web host) ---------- */
-const PREFIX='dustloop-v8-';
+const PREFIX='dustloop-v9-';
 const PeerClass=()=>window.__Peer||window.Peer;
 function netError(msg){teardown();phase='menu';cars=[];screen(`<div class="col"><p>${msg}</p><button class="main" data-a="home">Practice on your own</button></div>`);}
 function host(){
