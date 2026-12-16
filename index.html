@@ -2669,6 +2669,14 @@ function frame(now){
  effects(dt);
  draw();updateHud();requestAnimationFrame(frame);
 }
+/* iOS Safari ignores user-scalable=no, so cancel its double-tap and pinch zoom here */
+let lastTap=0;
+document.addEventListener('touchend',e=>{
+ const btn=e.target.closest?.('#menu button'),quick=e.timeStamp-lastTap<400;lastTap=e.timeStamp;
+ if(!e.cancelable||e.target.closest?.('code')||btn&&!quick)return;
+ e.preventDefault();if(btn)btn.click();
+},{passive:false});
+for(const type of['dblclick','gesturestart','gesturechange'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
 buildTrack(0);
 const joinCode=/^#join-([a-z0-9]{6})$/.exec(location.hash);
 if(joinCode&&!sandboxed)join(joinCode[1]);else home();
