@@ -59,6 +59,12 @@ p{margin:0;color:var(--muted)}
 .card,#menu.lobby .pill{transition:opacity .18s}.card.see,#menu.lobby .pill.see{opacity:.2}
 #board{position:absolute;z-index:3;top:calc(max(6px,env(safe-area-inset-top,0px)) + 34px);left:var(--sl);pointer-events:none;background:rgba(10,16,32,.6);border-radius:10px;padding:4px 8px;font:11px var(--disp);font-variant-numeric:tabular-nums;transition:opacity .18s}
 #board.see{opacity:.2}#board table{border-collapse:collapse}#board td{padding:0 4px;white-space:nowrap;text-align:right}#board td.who{text-align:left}#board th{font:9px var(--body);color:var(--muted);text-align:right;padding:0 4px}
+#tips{position:absolute;inset:0;z-index:3;pointer-events:none;transition:opacity .35s;--R:clamp(36px,11.5vh,52px)}
+#tips.off{opacity:0}
+#tips span{position:absolute;bottom:calc(var(--sb) + var(--R)*2 + 10px);max-width:min(190px,26vw);background:rgba(10,16,32,.86);border:2px solid var(--hot);border-radius:12px;padding:6px 10px;font:12px/1.35 var(--disp);text-align:center}
+#tips .l{left:var(--sl)}#tips .r{right:var(--sr)}
+#tips small{display:block;font:11px var(--body);color:var(--muted)}
+#tips .keys{left:50%;transform:translateX(-50%);bottom:var(--sb);max-width:90vw;white-space:nowrap}
 #namebox{position:absolute;z-index:6;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:#0d1530;border:2px solid var(--hot);border-radius:14px;padding:8px 12px;white-space:nowrap}
 #namebox input{font:16px var(--disp);width:9.5em;padding:7px 8px;border-radius:8px;border:0;user-select:text;-webkit-user-select:text}
 .card li button{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;max-width:74px}
@@ -81,6 +87,7 @@ code{font:11px ui-monospace,monospace;word-break:break-all;user-select:text;-web
  <div class="pad" id="p1pad"></div>
  <div class="pad" id="p2pad" hidden></div>
  <div id="board" hidden></div>
+ <div id="tips" class="off" aria-live="polite"></div>
  <div id="menu"></div>
  <form id="namebox" hidden><label for="nm">Your name</label><input id="nm" maxlength="10" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="main">Save</button></form>
 </div>
@@ -2823,6 +2830,15 @@ function peek(){
  const v=cv.getBoundingClientRect(),k=Math.min(v.width/W,v.height/H),x=v.left+(v.width-W*k)/2+c.x*k,y=v.top+(v.height-H*k)/2+c.y*k,m=24*k;
  for(const el of[!menu.hidden&&menu.className==='lobby'&&menu.firstElementChild,!$('board').hidden&&$('board')]){if(!el)continue;const r=el.getBoundingClientRect();el.classList.toggle('see',x>r.left-m&&x<r.right+m&&y>r.top-m&&y<r.bottom+m);}
 }
+/* how-to-drive tips in the lobby, until this driver gets going */
+$('tips').innerHTML=matchMedia('(pointer:coarse)').matches
+ ?'<span class="l">◀ Drag to steer ▶<small>Left thumb</small></span><span class="r">Hold to go<small>Slide down to brake<br>Double tap for nitro</small></span>'
+ :'<span class="keys">Arrow keys to drive · Right Shift for nitro</span>';
+let gone=false;
+function tips(){
+ if(phase!=='practice')gone=false;else if((held[0]|keyHeld[0])&4)gone=true;
+ $('tips').classList.toggle('off',gone||phase!=='practice'||viewing||!cars.length);
+}
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
  if(mode==='guest'){for(const c of cars){const k=Math.min(1,dt*18);c.x+=(c.tx-c.x)*k;c.y+=(c.ty-c.y)*k;}sendInput();}
@@ -2831,7 +2847,7 @@ function frame(now){
  if(padCol!==myIndex){padCol=myIndex;$('p1pad').style.setProperty('--col',COLORS[myIndex]);}
  const driving=phase==='race'||phase==='count'||phase==='practice';if(!driving&&wasDriving){$('p1pad').reset?.();$('p2pad').reset?.();}wasDriving=driving;$('p1pad').style.display=driving?'':'none';$('p2pad').style.display=driving?'':'none';
  effects(dt);
- peek();draw();updateHud();updateBoard();requestAnimationFrame(frame);
+ tips();peek();draw();updateHud();updateBoard();requestAnimationFrame(frame);
 }
 /* iOS Safari ignores user-scalable=no, so cancel its double-tap and pinch zoom here */
 let lastTap=0;
