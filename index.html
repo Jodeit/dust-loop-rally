@@ -57,6 +57,13 @@ p{margin:0;color:var(--muted)}
 .pick{display:flex;align-items:center;gap:4px}.card .pick button{padding:7px 11px}
 .pick span{flex:1;font:12px var(--disp);line-height:1.15}.pick small{display:block;font:10px var(--body);color:var(--muted)}
 .card,#menu.lobby .pill{transition:opacity .18s}.card.see,#menu.lobby .pill.see{opacity:.2}
+#board{position:absolute;z-index:3;top:calc(max(6px,env(safe-area-inset-top,0px)) + 34px);left:var(--sl);pointer-events:none;background:rgba(10,16,32,.6);border-radius:10px;padding:4px 8px;font:11px var(--disp);font-variant-numeric:tabular-nums;transition:opacity .18s}
+#board.see{opacity:.2}#board table{border-collapse:collapse}#board td{padding:0 4px;white-space:nowrap;text-align:right}#board td.who{text-align:left}#board th{font:9px var(--body);color:var(--muted);text-align:right;padding:0 4px}
+#namebox{position:absolute;z-index:6;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:#0d1530;border:2px solid var(--hot);border-radius:14px;padding:8px 12px;white-space:nowrap}
+#namebox input{font:16px var(--disp);width:9.5em;padding:7px 8px;border-radius:8px;border:0;user-select:text;-webkit-user-select:text}
+.card li button{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;max-width:74px}
+.res{border-collapse:collapse;font:13px var(--disp);font-variant-numeric:tabular-nums;margin:0 auto}.res td,.res th{padding:3px 6px;text-align:right;white-space:nowrap}.res th{font:11px var(--body);color:var(--muted)}.res .who{text-align:left}
+.col.wide{width:min(420px,56vw)}.col.wide+.col{width:min(220px,32vw)}
 #qr{background:#fff;padding:9px;border-radius:10px;width:min(210px,56vh);margin:0 auto}
 #qr svg{display:block;width:100%;height:auto}
 code{font:11px ui-monospace,monospace;word-break:break-all;user-select:text;-webkit-user-select:text}
@@ -72,7 +79,9 @@ code{font:11px ui-monospace,monospace;word-break:break-all;user-select:text;-web
  <div id="hud"></div>
  <div class="pad" id="p1pad"></div>
  <div class="pad" id="p2pad" hidden></div>
+ <div id="board" hidden></div>
  <div id="menu"></div>
+ <form id="namebox" hidden><label for="nm">Your name</label><input id="nm" maxlength="10" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button class="main">Save</button></form>
 </div>
 <div id="turn"><i></i>Turn your phone sideways<p>On an iPhone, turn off rotation lock if nothing happens.</p></div>
 <script>//---------------------------------------------------------------------
@@ -2508,7 +2517,7 @@ function goFull(){const d=document.documentElement;if(!matchMedia('(pointer:coar
 function screen_lock(){try{window.screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}
 function makeCar(i,cpu){
  const n=path.length,row=(i/2|0),k=(n-6-row*5)%n,a=path[k],b=path[(k+1)%n],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(i%2?1:-1)*20;
- return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,boost:0,z:0,vz:0,prev:false,input:0,done:0,skill:.86+i*.025};
+ return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,prev:false,input:0,done:0,skill:.86+i*.025};
 }
 /* input bits: 1 left, 2 right, 4 gas, 8 brake, 16 nitro */
 function cpuInput(c){
@@ -2547,6 +2556,7 @@ function step(dt){
   if(c.z>0||c.vz>0){c.z+=c.vz*dt;c.vz-=300*dt;if(c.z<=0){c.z=0;c.vz=0;}}
   const p=path[best],d=Math.sqrt(bd),lim=t.w/2-12;
   if(d>lim){const nx=(c.x-p[0])/d,ny=(c.y-p[1])/d;c.x=p[0]+nx*lim;c.y=p[1]+ny*lim;const out=c.vx*nx+c.vy*ny;if(out>0){c.vx-=nx*out*1.3;c.vy-=ny*out*1.3;}c.vx*=.97;c.vy*=.97;}
+  if(!c.done&&Math.floor(c.prog/n)>c.lap){c.lap++;c.last=clock-c.lapStart;c.lapStart=clock;if(!c.best||c.last<c.best)c.best=c.last;if(!practice)c.laps.push(c.last);}
   if(!practice&&!c.done&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);}
  }
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
@@ -2580,7 +2590,7 @@ function draw(){
  cars.filter(onBridge).forEach(car);
  parts.filter(p=>p.grow<=0).forEach(ball);g.globalAlpha=1;
  g.textAlign='center';g.lineJoin='round';
- for(const c of cars){if(!(mode!=='solo'?!c.cpu:c.i===0))continue;g.font='15px Russo One,sans-serif';g.lineWidth=4;g.strokeStyle='#0a1020';const tag=mode==='duo'?'P'+(c.i+1):c.i===myIndex?'YOU':NAMES[c.i];g.strokeText(tag,c.x,c.y-22);g.fillStyle=COLORS[c.i];g.fillText(tag,c.x,c.y-22);}
+ for(const c of cars){if(!(mode!=='solo'?!c.cpu:c.i===0))continue;g.font='15px Russo One,sans-serif';g.lineWidth=4;g.strokeStyle='#0a1020';const tag=nameOf(c.i);g.strokeText(tag,c.x,c.y-22);g.fillStyle=COLORS[c.i];g.fillText(tag,c.x,c.y-22);}
  if(phase==='count'||phase==='race'&&clock<.8){const frac=phase==='count'?count-Math.floor(count):1-clock;
   g.save();g.translate(W/2,H/2);const z=still?1:.8+frac*.5;g.scale(z,z);g.font='120px Russo One,sans-serif';g.textBaseline='middle';g.lineWidth=16;g.strokeStyle='#0a1020';const t=phase==='count'?String(Math.ceil(count)):'GO!';g.strokeText(t,0,0);g.fillStyle=phase==='count'?'#ffcb2f':'#38d39f';g.fillText(t,0,0);g.restore();g.textBaseline='alphabetic';}
  g.setTransform(1,0,0,1,0,0);const v=g.createRadialGradient(w/2,h/2,h*.45,w/2,h/2,Math.max(w,h)*.68);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(10,12,30,.42)');g.fillStyle=v;g.fillRect(0,0,w,h);
@@ -2600,9 +2610,24 @@ function updateHud(){
  }
  if(html!==hudText){hud.innerHTML=html;hudText=html;}
 }
+let boardText='';
+function updateBoard(){
+ const el=$('board'),show=(phase==='race'||phase==='practice')&&cars.length;el.hidden=!show;if(!show)return;
+ const racing=phase==='race',list=[...cars];if(racing)list.sort((a,b)=>place(a)-place(b));else list.sort((a,b)=>(a.best||1e9)-(b.best||1e9));
+ const html=`<table><tr><th></th><th></th><th>${racing?'LAP':''}</th><th>TIME</th><th>LAST</th><th>BEST</th></tr>`+list.map((c,i)=>`<tr><td>${i+1}</td><td class="who" style="color:${COLORS[c.i]}">${nameOf(c.i)}</td><td>${racing?(c.done?'FIN':lapOf(c)+'/'+LAPS):''}</td><td>${c.done?fmt(c.done):Math.max(0,clock-c.lapStart).toFixed(1)}</td><td>${fmt(c.last)}</td><td>${fmt(c.best)}</td></tr>`).join('')+'</table>';
+ if(html!==boardText){el.innerHTML=html;boardText=html;}
+}
 hud.addEventListener('pointerdown',e=>{if(e.target.closest('[data-quit]'))home();else if(e.target.closest('[data-snd]')){muted=!muted;audioOn();}});
 
 /* ---------- controls ---------- */
+const clean=v=>String(v||'').replace(/[<>&"'`\u0000-\u001f]/g,'').trim().slice(0,10);
+let myName='';try{myName=clean(localStorage.getItem('dlr-name'))}catch(_){}
+let guestNames=[];
+const nameOf=i=>mode==='guest'?guestNames[i]||NAMES[i]:mode==='duo'&&i<2?(i===0&&myName||'P'+(i+1)):i===0?myName||NAMES[0]:conns[i-1]?.name||NAMES[i];
+const fmt=t=>!t?'–':t<60?t.toFixed(2):Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0');
+function openName(){$('nm').value=myName;$('namebox').hidden=false;$('nm').focus();}
+$('namebox').addEventListener('submit',e=>{e.preventDefault();myName=clean($('nm').value);try{localStorage.setItem('dlr-name',myName)}catch(_){}$('nm').blur();$('namebox').hidden=true;refresh();});
+function refresh(){if(phase==='practice'){if(mode==='host')lobby();else guestCard();}else if(phase==='done')renderResults();broadcast(true);}
 const held=[0,0],stickX=[0,0];
 function buildPad(el,who,col,kind){
  /* one: left stick steers, right stick is gas and brake. l or r: one stick does both (two players) */
@@ -2635,11 +2660,11 @@ function buildPad(el,who,col,kind){
 }
 const KEYS={ArrowLeft:[0,1],ArrowRight:[0,2],ArrowUp:[0,4],ArrowDown:[0,8],ShiftRight:[0,16],Slash:[0,16],KeyA:[1,1],KeyD:[1,2],KeyW:[1,4],KeyS:[1,8],KeyQ:[1,16]};
 const keyHeld=[0,0];
-for(const type of['keydown','keyup'])addEventListener(type,e=>{const k=KEYS[e.code];if(!k)return;e.preventDefault();const who=mode==='duo'?k[0]:0;keyHeld[who]=type==='keydown'?keyHeld[who]|k[1]:keyHeld[who]&~k[1];sendInput();});
+for(const type of['keydown','keyup'])addEventListener(type,e=>{const k=KEYS[e.code];if(!k||e.target.tagName==='INPUT')return;e.preventDefault();const who=mode==='duo'?k[0]:0;keyHeld[who]=type==='keydown'?keyHeld[who]|k[1]:keyHeld[who]&~k[1];sendInput();});
 let lastX=0,lastSent=-1,lastSentAt=0;
 function sendInput(force){
  if(mode!=='guest'||!hostConn||!hostConn.open)return;const m=held[0]|keyHeld[0],x=stickX[0],now=performance.now();
- if(force||m!==lastSent||x!==lastX||now-lastSentAt>200){hostConn.send({t:'i',m,x});lastSent=m;lastX=x;lastSentAt=now;}
+ if(force||m!==lastSent||x!==lastX||now-lastSentAt>200){hostConn.send({t:'i',m,x,n:myName});lastSent=m;lastX=x;lastSentAt=now;}
 }
 
 /* ---------- screens ---------- */
@@ -2650,6 +2675,7 @@ const trackBtn=()=>`<button data-a="track">Race track: ${TRACKS[raceTrack].name}
 function teardown(){if(peer){const p=peer;peer=null;try{p.destroy()}catch(_){}}conns=[];hostConn=null;netNote='';}
 /* home is your own practice lap, with the door open for friends */
 function home(){
+ $('namebox').hidden=true;
  if(mode==='guest'){teardown();try{history.replaceState(null,'',location.pathname)}catch(_){}}
  mode='host';myIndex=0;finishOrder=[];conns=conns.filter(c=>c.open!==false);
  $('p2pad').hidden=true;buildPad($('p1pad'),0,COLORS[0],'one');
@@ -2660,12 +2686,12 @@ function home(){
 /* one practice car per person here */
 function syncPractice(){
  const n=conns.length+1;cars.length=Math.min(cars.length,n);
- for(let i=0;i<n;i++)if(!cars[i])cars[i]=makeCar(i,false);
+ for(let i=0;i<n;i++)if(!cars[i]){cars[i]=makeCar(i,false);cars[i].lapStart=clock;}
  cars.forEach((c,i)=>c.i=i);fxState=[];
 }
 function qrHtml(url){const q=qrcode(0,'M');q.addData(url);q.make();return `<div id="qr">${q.createSvgTag({scalable:true,margin:0})}</div>`;}
 const joinUrl=()=>sandboxed?PUBLIC_URL:peer&&peer.ready?location.href.split('#')[0]+'#join-'+peer.code:'';
-const driverList=(n,me)=>`<ul>${[0,1,2,3].map(i=>`<li class="${i<n?'':'open'}"><i style="background:${COLORS[i]}"></i>${i<n?NAMES[i]+(i===me?' (you)':i===0?' (host)':''):'Open seat'}</li>`).join('')}</ul>`;
+const driverList=(n,me)=>`<ul>${[0,1,2,3].map(i=>`<li class="${i<n?'':'open'}"><i style="background:${COLORS[i]}"></i>${i>=n?'Open seat':i===me?`<button data-a="name" aria-label="Change your name">${nameOf(i)}</button> ✎`:nameOf(i)}</li>`).join('')}</ul>`;
 function lobby(){
  if(mode!=='host'||phase!=='practice')return;
  const url=joinUrl();
@@ -2676,6 +2702,7 @@ function lobby(){
  <div class="row">${netNote?'<button data-a="retry">Retry</button>':url?'<button data-a="copy">Copy link</button>':''}${conns.length?'':'<button data-a="duo">2 players</button>'}<button data-a="tuck">Hide</button></div></div></div>`,true);
 }
 function startRace(m){
+ $('namebox').hidden=true;
  if(m==='duo')teardown();
  mode=m;buildTrack(raceTrack);finishOrder=[];held[0]=held[1]=0;
  conns=conns.filter(c=>c.open!==false);
@@ -2684,23 +2711,25 @@ function startRace(m){
  buildPad($('p1pad'),0,COLORS[0],m==='duo'?'l':'one');if(m==='duo')buildPad($('p2pad'),1,COLORS[1],'r');
  $('p2pad').hidden=m!=='duo';resetFx();phase='count';count=3;menu.hidden=true;
 }
-function showResults(){
- const order=[...cars].sort((a,b)=>place(a)-place(b));
- const rows=order.map((c,i)=>`<p style="color:${COLORS[c.i]};font-family:var(--disp)">${i+1}. ${NAMES[c.i]}${c.cpu?' (computer)':c.i===myIndex&&mode!=='duo'?' (you)':''} ${c.done?c.done.toFixed(1)+'s':''}</p>`).join('');
- screen(`<div class="col"><h1>FINISH</h1>${rows}</div><div class="col">${mode==='guest'?'<p>Waiting for the host</p><button data-a="home">Leave</button>':`<button class="main" data-a="again">Race again</button>${trackBtn()}<button data-a="home">Back to practice</button>`}</div>`);confetti();
+function renderResults(){
+ const order=[...cars].sort((a,b)=>place(a)-place(b)),mine=mode==='duo'?-1:myIndex;
+ const rows=order.map((c,i)=>`<tr style="color:${COLORS[c.i]}"><td>${i+1}</td><td class="who">${nameOf(c.i)}${c.cpu?' (CPU)':c.i===mine?' (you)':''}</td>${[0,1,2].map(k=>`<td>${fmt(c.laps[k])}</td>`).join('')}<td>${c.done?fmt(c.done):'–'}</td></tr>`).join('');
+ screen(`<div class="col wide"><h1>FINISH</h1><table class="res"><tr><th></th><th class="who">Driver</th><th>Lap 1</th><th>Lap 2</th><th>Lap 3</th><th>Race</th></tr>${rows}</table></div><div class="col"><button data-a="name">✎ ${myName||'Set your name'}</button>${mode==='guest'?'<p>Waiting for the host</p><button data-a="home">Leave</button>':`<button class="main" data-a="again">Race again</button>${trackBtn()}<button data-a="home">Back to practice</button>`}</div>`);
 }
+function showResults(){renderResults();confetti();}
 menu.addEventListener('click',e=>{
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;audioOn();goFull();
  if(a==='track'){raceTrack=(raceTrack+1)%TRACKS.length;e.target.textContent='Race track: '+TRACKS[raceTrack].name;}
- else if(a==='prev'||a==='next'){raceTrack=(raceTrack+(a==='next'?1:TRACKS.length-1))%TRACKS.length;buildTrack(raceTrack);resetFx();cars=[];syncPractice();lobby();broadcast(true);}
+ else if(a==='prev'||a==='next'){raceTrack=(raceTrack+(a==='next'?1:TRACKS.length-1))%TRACKS.length;buildTrack(raceTrack);resetFx();cars=[];clock=0;syncPractice();lobby();broadcast(true);}
  else if(a==='tuck'){tucked=!tucked;lobby();}
+ else if(a==='name')openName();
  else if(a==='copy'){const b=e.target;(navigator.clipboard?.writeText(joinUrl())||Promise.reject()).then(()=>b.textContent='Copied',()=>b.textContent=joinUrl());}
  else if(a==='retry'){teardown();home();}
  else if(a==='home')home();else if(a==='duo')startRace('duo');else if(a==='again')startRace(mode);else if(a==='go')startRace('host');
 });
 
 /* ---------- local multiplayer (PeerJS, needs a normal web host) ---------- */
-const PREFIX='dustloop-v5-';
+const PREFIX='dustloop-v6-';
 const PeerClass=()=>window.__Peer||window.Peer;
 function netError(msg){teardown();phase='menu';cars=[];screen(`<div class="col"><p>${msg}</p><button class="main" data-a="home">Practice on your own</button></div>`);}
 function host(){
@@ -2717,16 +2746,18 @@ function host(){
    if(peer!==p)return;
    if(conns.length>=3||phase==='race'||phase==='count'){c.send({t:'no',why:conns.length>=3?'This race is full.':'A race is running. Scan again when it ends.'});return;}
    conns.push(c);if(phase==='practice'){syncPractice();lobby();}broadcast(true);});
-  c.on('data',d=>{const i=conns.indexOf(c)+1;if(i&&d&&d.t==='i'&&cars[i]&&!cars[i].cpu){cars[i].input=d.m&31;cars[i].steer=Math.max(-1,Math.min(1,+d.x||0));}});
+  c.on('data',d=>{const i=conns.indexOf(c)+1;if(!i||!d||d.t!=='i')return;
+   const n=clean(d.n);if(n!==(c.name||'')){c.name=n;refresh();}
+   if(cars[i]&&!cars[i].cpu){cars[i].input=d.m&31;cars[i].steer=Math.max(-1,Math.min(1,+d.x||0));}});
   c.on('close',()=>{const i=conns.indexOf(c);if(i<0)return;
-   if(phase==='race'||phase==='count'){if(cars[i+1])cars[i+1].cpu=true;conns[i]={open:false,send(){}};return;}
+   if(phase==='race'||phase==='count'){if(cars[i+1])cars[i+1].cpu=true;conns[i]={open:false,name:c.name,send(){}};return;}
    conns.splice(i,1);if(phase==='practice'){cars.splice(i+1,1);syncPractice();lobby();}broadcast(true);});
  });
 }
 let lastCast=0;
 function broadcast(force){
  if(mode!=='host'||!conns.length)return;const now=performance.now();if(!force&&now-lastCast<50)return;lastCast=now;
- const s={t:'s',track:trackNo,phase,clock,count,fin:finishOrder,cars:cars.map(c=>[c.x,c.y,c.a,c.nitro,c.boost,c.prog,c.done,c.cpu?1:0,c.z,c.idx])};
+ const s={t:'s',track:trackNo,phase,clock,count,fin:finishOrder,cars:cars.map(c=>[c.x,c.y,c.a,c.nitro,c.boost,c.prog,c.done,c.cpu?1:0,c.z,c.idx,c.lap,c.lapStart,c.best,c.last,c.laps]),names:[0,1,2,3].map(nameOf)};
  conns.forEach((c,i)=>{if(c.open)c.send({...s,you:i+1});});
 }
 function join(code){
@@ -2742,24 +2773,26 @@ function join(code){
   c.on('data',d=>{if(!d)return;if(d.t==='no'){joined=true;return fail(String(d.why).replace(/[<&]/g,''));}if(d.t==='s')applyState(d);});
  });
 }
+function guestCard(){screen(`<div class="card"><div class="side"><p>You're in. Practice until the host starts.</p>${driverList(cars.length,myIndex)}<button data-a="home">Leave</button></div></div>`,true);}
 function applyState(d){
  if(d.track!==trackNo||!bg)buildTrack(d.track);
- const was=phase,had=cars.length,me=myIndex;
+ const was=phase,had=cars.length,me=myIndex,oldNames=guestNames.join();
+ guestNames=(Array.isArray(d.names)?d.names:[]).map(clean);const renamed=oldNames!==guestNames.join();
  if(d.phase!==was&&(d.phase==='count'||d.phase==='practice'))resetFx();
  myIndex=d.you;phase=d.phase;clock=d.clock;count=d.count;finishOrder=d.fin;
- cars=d.cars.map((v,i)=>{const old=was===d.phase&&cars[i];return{i,x:old?old.x:v[0],y:old?old.y:v[1],tx:v[0],ty:v[1],a:v[2],nitro:v[3],boost:v[4],prog:v[5],done:v[6],cpu:!!v[7],z:v[8],idx:v[9]};});
- if(phase==='practice'&&(was!=='practice'||had!==cars.length||me!==myIndex))screen(`<div class="card"><div class="side"><p>You're in. Practice until the host starts.</p>${driverList(cars.length,myIndex)}<button data-a="home">Leave</button></div></div>`,true);
+ cars=d.cars.map((v,i)=>{const old=was===d.phase&&cars[i];return{i,x:old?old.x:v[0],y:old?old.y:v[1],tx:v[0],ty:v[1],a:v[2],nitro:v[3],boost:v[4],prog:v[5],done:v[6],cpu:!!v[7],z:v[8],idx:v[9],lap:v[10],lapStart:v[11],best:v[12],last:v[13],laps:v[14]||[]};});
+ if(phase==='practice'&&(was!=='practice'||had!==cars.length||me!==myIndex||renamed))guestCard();
  if((phase==='count'||phase==='race')&&was!==phase)menu.hidden=true;
- if(phase==='done'&&was!=='done')showResults();
+ if(phase==='done'){if(was!=='done')showResults();else if(renamed)renderResults();}
 }
 
 buildPad($('p1pad'),0,COLORS[0],'one');
 let wasDriving=false,padCol=0,last=performance.now(),acc=0;
 /* fade the lobby card while your own car is underneath it */
 function peek(){
- const el=!menu.hidden&&menu.className==='lobby'&&menu.firstElementChild,c=cars[myIndex];if(!el||!c)return;
- const v=cv.getBoundingClientRect(),k=Math.min(v.width/W,v.height/H),x=v.left+(v.width-W*k)/2+c.x*k,y=v.top+(v.height-H*k)/2+c.y*k,r=el.getBoundingClientRect(),m=24*k;
- el.classList.toggle('see',x>r.left-m&&x<r.right+m&&y>r.top-m&&y<r.bottom+m);
+ const c=cars[myIndex];if(!c)return;
+ const v=cv.getBoundingClientRect(),k=Math.min(v.width/W,v.height/H),x=v.left+(v.width-W*k)/2+c.x*k,y=v.top+(v.height-H*k)/2+c.y*k,m=24*k;
+ for(const el of[!menu.hidden&&menu.className==='lobby'&&menu.firstElementChild,!$('board').hidden&&$('board')]){if(!el)continue;const r=el.getBoundingClientRect();el.classList.toggle('see',x>r.left-m&&x<r.right+m&&y>r.top-m&&y<r.bottom+m);}
 }
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
@@ -2769,13 +2802,13 @@ function frame(now){
  if(padCol!==myIndex){padCol=myIndex;$('p1pad').style.setProperty('--col',COLORS[myIndex]);}
  const driving=phase==='race'||phase==='count'||phase==='practice';if(!driving&&wasDriving){$('p1pad').reset?.();$('p2pad').reset?.();}wasDriving=driving;$('p1pad').style.display=driving?'':'none';$('p2pad').style.display=driving?'':'none';
  effects(dt);
- peek();draw();updateHud();requestAnimationFrame(frame);
+ peek();draw();updateHud();updateBoard();requestAnimationFrame(frame);
 }
 /* iOS Safari ignores user-scalable=no, so cancel its double-tap and pinch zoom here */
 let lastTap=0;
 document.addEventListener('touchend',e=>{
  const btn=e.target.closest?.('#menu button'),quick=e.timeStamp-lastTap<400;lastTap=e.timeStamp;
- if(!e.cancelable||e.target.closest?.('code')||btn&&!quick)return;
+ if(!e.cancelable||e.target.closest?.('code,#namebox')||btn&&!quick)return;
  e.preventDefault();if(btn)btn.click();
 },{passive:false});
 for(const type of['dblclick','gesturestart','gesturechange'])document.addEventListener(type,e=>e.preventDefault(),{passive:false});
