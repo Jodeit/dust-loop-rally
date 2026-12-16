@@ -44,6 +44,15 @@ button.main{background:linear-gradient(#ffe066,#ffab1f);color:#231500;border-col
 .col{display:flex;flex-direction:column;gap:8px;width:min(300px,44vw);margin:auto 0}
 h1{font:clamp(34px,13vh,64px)/.95 var(--disp);margin:0 0 6px;transform:skew(-9deg);color:var(--hot);text-shadow:0 3px 0 #e2542c,0 6px 0 #8d2430,0 12px 24px #000}
 p{margin:0;color:var(--muted)}
+#menu.lobby{background:none;pointer-events:none;align-items:center;padding-top:30px}
+.card{pointer-events:auto;display:flex;gap:12px;align-items:center;margin:auto;padding:10px 12px;border-radius:16px;background:rgba(10,16,32,.86);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.card .side{display:flex;flex-direction:column;gap:6px;width:190px}
+.card button{padding:7px 10px;font-size:12px}
+.card .row{display:flex;gap:6px}.card .row button{flex:1;padding:6px 4px;font-size:11px;word-break:break-all}
+.card ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;text-align:left;font:12px var(--disp)}
+.card li{display:flex;align-items:center;gap:5px;white-space:nowrap}.card li i{width:9px;height:9px;border-radius:50%;flex:none}.card li.open{opacity:.4}
+.card #qr,.card .wait{width:min(132px,36vh);margin:0 auto}.card .wait{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px dashed rgba(255,255,255,.3);border-radius:10px;font-size:13px;box-sizing:border-box;padding:8px}
+.card p{font-size:12px;margin-top:3px}
 #qr{background:#fff;padding:9px;border-radius:10px;width:min(210px,56vh);margin:0 auto}
 #qr svg{display:block;width:100%;height:auto}
 code{font:11px ui-monospace,monospace;word-break:break-all;user-select:text;-webkit-user-select:text}
@@ -2425,7 +2434,7 @@ function confetti(){flash=0;for(let k=0;k<180;k++)add(Math.random()*W,-20-Math.r
 /* effects come from how cars move, so joined phones see them too */
 let lastCount=4;
 function effects(dt){
- if(dt<=0)return;const t=TRACKS[trackNo],racing=phase==='race';
+ if(dt<=0)return;const t=TRACKS[trackNo],racing=phase==='race'||phase==='practice';
  if(phase==='count'){const c=Math.ceil(count);if(c!==lastCount){lastCount=c;beep(440,.16);}}else if(lastCount<4&&racing){lastCount=4;beep(880,.4);}
  const mine=cars[mode==='duo'?0:myIndex];
  for(const c of cars){
@@ -2474,8 +2483,9 @@ function cpuInput(c){
 function step(dt){
  const t=TRACKS[trackNo],n=path.length;
  if(phase==='count'){count-=dt;if(count<=0){phase='race';clock=0;}return;}
- if(phase!=='race')return;clock+=dt;
+ const practice=phase==='practice';if(phase!=='race'&&!practice)return;clock+=dt;
  for(const c of cars){
+  if(practice)c.nitro=3;
   const m=c.done?0:c.cpu?cpuInput(c):c.input;
   const nit=!!(m&16);if(nit&&!c.prev&&c.nitro>0&&c.boost<=0){c.nitro--;c.boost=1.1;}c.prev=nit;c.boost-=dt;
   let f=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a),s=-c.vx*Math.sin(c.a)+c.vy*Math.cos(c.a);
@@ -2495,13 +2505,13 @@ function step(dt){
   let delta=best-c.idx;if(delta>n/2)delta-=n;if(delta<-n/2)delta+=n;c.prog+=delta;c.idx=best;
   const p=path[best],d=Math.sqrt(bd),lim=t.w/2-12;
   if(d>lim){const nx=(c.x-p[0])/d,ny=(c.y-p[1])/d;c.x=p[0]+nx*lim;c.y=p[1]+ny*lim;const out=c.vx*nx+c.vy*ny;if(out>0){c.vx-=nx*out*1.3;c.vy-=ny*out*1.3;}c.vx*=.97;c.vy*=.97;}
-  if(!c.done&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);}
+  if(!practice&&!c.done&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);}
  }
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
   if(d>0&&d<24){const nx=dx/d,ny=dy/d,push=(24-d)/2;a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
    const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rel<0){a.vx+=nx*rel*.7;a.vy+=ny*rel*.7;b.vx-=nx*rel*.7;b.vy-=ny*rel*.7;}}}
  const humans=cars.filter(c=>!c.cpu);
- if(humans.length&&humans.every(c=>c.done)){phase='done';showResults();broadcast(true);}
+ if(!practice&&humans.length&&humans.every(c=>c.done)){phase='done';showResults();broadcast(true);}
 }
 function draw(){
  const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=r.width*dpr|0,h=r.height*dpr|0;
@@ -2534,7 +2544,9 @@ function place(c){const order=[...cars].sort((a,b)=>{const x=finishOrder.indexOf
 let hudText='';
 function updateHud(){
  let html='';
- if(phase==='race'||phase==='count'){
+ if(phase==='practice'){
+  html=`<span style="color:${COLORS[myIndex]}">PRACTICE</span><span class="sp"></span><button data-snd>${muted?'Sound off':'Sound on'}</button>`;
+ }else if(phase==='race'||phase==='count'){
   const shown=mode==='duo'?cars.slice(0,2):[cars[myIndex]].filter(Boolean);
   const tag=c=>`<span style="color:${COLORS[c.i]}">${mode==='duo'?'P'+(c.i+1)+'  ':''}${['1ST','2ND','3RD','4TH'][place(c)-1]}  LAP ${lapOf(c)}/${LAPS}  NOS ${'▮'.repeat(c.nitro)||'0'}</span>`;
   html=(shown[0]?tag(shown[0]):'')+`<span class="sp"></span><span>${clock.toFixed(1)}</span><button data-snd>${muted?'Sound off':'Sound on'}</button><button data-quit>Quit</button><span class="sp"></span>`+(shown[1]?tag(shown[1]):'');
@@ -2584,24 +2596,42 @@ function sendInput(force){
 }
 
 /* ---------- screens ---------- */
-function screen(html){menu.hidden=false;menu.innerHTML=html;}
+const PRACTICE=2; /* the oval has room in the middle for the join card */
+let raceTrack=0,netNote='';
+function screen(html,lobby){menu.className=lobby?'lobby':'';menu.hidden=false;menu.innerHTML=html;}
 const sandboxed=!!window.claude||/claudeusercontent|claude\.ai/.test(location.hostname);
-const trackBtn=()=>`<button data-a="track">Track: ${TRACKS[trackNo].name}</button>`;
-function teardown(){if(peer){const p=peer;peer=null;try{p.destroy()}catch(_){}}conns=[];hostConn=null;}
+const trackBtn=()=>`<button data-a="track">Race track: ${TRACKS[raceTrack].name}</button>`;
+function teardown(){if(peer){const p=peer;peer=null;try{p.destroy()}catch(_){}}conns=[];hostConn=null;netNote='';}
+/* home is your own practice lap, with the door open for friends */
 function home(){
- teardown();mode='menu';phase='menu';myIndex=0;resetFx();buildPad($('p1pad'),0,COLORS[0],'one');cars=[];finishOrder=[];$('p2pad').hidden=true;
- screen(`<div class="col"><h1>DUST LOOP<br>RALLY</h1><p>Three laps of dirt. Left thumb steers. Right thumb holds for gas, slides down to brake, double-taps for nitro.</p>${trackBtn()}</div>
- <div class="col"><button class="main" data-a="solo">Race the computer</button>${sandboxed?'':'<button data-a="host">Host friends with a QR code</button>'}
- <button data-a="duo">2 players, one phone</button><button data-a="share">Show game QR code</button></div>`);
+ if(mode==='guest'){teardown();try{history.replaceState(null,'',location.pathname)}catch(_){}}
+ mode='host';myIndex=0;finishOrder=[];conns=conns.filter(c=>c.open!==false);
+ $('p2pad').hidden=true;buildPad($('p1pad'),0,COLORS[0],'one');
+ phase='practice';clock=0;buildTrack(PRACTICE);resetFx();cars=[];syncPractice();
+ if(!peer&&!sandboxed)host();
+ lobby();broadcast(true);
+}
+/* one practice car per person here */
+function syncPractice(){
+ const n=conns.length+1;cars.length=Math.min(cars.length,n);
+ for(let i=0;i<n;i++)if(!cars[i])cars[i]=makeCar(i,false);
+ cars.forEach((c,i)=>c.i=i);fxState=[];
 }
 function qrHtml(url){const q=qrcode(0,'M');q.addData(url);q.make();return `<div id="qr">${q.createSvgTag({scalable:true,margin:0})}</div>`;}
-function shareScreen(){
- const url=PUBLIC_URL||location.href.split('#')[0];
- screen(`<div class="col">${qrHtml(url)}</div><div class="col"><p>Scan to open the game on your own phone</p><code>${url.replace(/[<&]/g,'')}</code><button data-a="home">Back</button></div>`);
+const joinUrl=()=>sandboxed?PUBLIC_URL:peer&&peer.ready?location.href.split('#')[0]+'#join-'+peer.code:'';
+const driverList=(n,me)=>`<ul>${[0,1,2,3].map(i=>`<li class="${i<n?'':'open'}"><i style="background:${COLORS[i]}"></i>${i<n?NAMES[i]+(i===me?' (you)':i===0?' (host)':''):'Open seat'}</li>`).join('')}</ul>`;
+function lobby(){
+ if(mode!=='host'||phase!=='practice')return;
+ const url=joinUrl();
+ screen(`<div class="card"><div>${url?qrHtml(url):`<div class="wait">${netNote||'Making your join code…'}</div>`}<p>${sandboxed?'Scan for the online version':'Scan to join'}</p></div>
+ <div class="side">${driverList(conns.length+1,0)}<button class="main" data-a="go">Start race</button>${trackBtn()}
+ <div class="row">${netNote?'<button data-a="retry">Retry</button>':url?'<button data-a="copy">Copy link</button>':''}${conns.length?'':'<button data-a="duo">2 on 1 phone</button>'}</div></div></div>`,true);
 }
 function startRace(m){
- mode=m;buildTrack(trackNo);finishOrder=[];held[0]=held[1]=0;
- const humans=m==='solo'?1:m==='duo'?2:conns.length+1;
+ if(m==='duo')teardown();
+ mode=m;buildTrack(raceTrack);finishOrder=[];held[0]=held[1]=0;
+ conns=conns.filter(c=>c.open!==false);
+ const humans=m==='duo'?2:conns.length+1;
  cars=[0,1,2,3].map(i=>makeCar(i,i>=humans));
  buildPad($('p1pad'),0,COLORS[0],m==='duo'?'l':'one');if(m==='duo')buildPad($('p2pad'),1,COLORS[1],'r');
  $('p2pad').hidden=m!=='duo';resetFx();phase='count';count=3;menu.hidden=true;
@@ -2609,68 +2639,67 @@ function startRace(m){
 function showResults(){
  const order=[...cars].sort((a,b)=>place(a)-place(b));
  const rows=order.map((c,i)=>`<p style="color:${COLORS[c.i]};font-family:var(--disp)">${i+1}. ${NAMES[c.i]}${c.cpu?' (computer)':c.i===myIndex&&mode!=='duo'?' (you)':''} ${c.done?c.done.toFixed(1)+'s':''}</p>`).join('');
- screen(`<div class="col"><h1>FINISH</h1>${rows}</div><div class="col">${mode==='guest'?'<p>Waiting for the host to start the next race</p>':`<button class="main" data-a="again">Race again</button>${trackBtn()}`}<button data-a="home">Main menu</button></div>`);confetti();
+ screen(`<div class="col"><h1>FINISH</h1>${rows}</div><div class="col">${mode==='guest'?'<p>Waiting for the host</p><button data-a="home">Leave</button>':`<button class="main" data-a="again">Race again</button>${trackBtn()}<button data-a="home">Back to practice</button>`}</div>`);confetti();
 }
 menu.addEventListener('click',e=>{
- const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;audioOn();if(a!=='home'&&a!=='track')goFull();
- if(a==='track'){buildTrack((trackNo+1)%TRACKS.length);cars=[];if(mode!=='host')finishOrder=[];resetFx();e.target.textContent='Track: '+TRACKS[trackNo].name;return;}
- if(a==='home')home();else if(a==='share')shareScreen();else if(a==='host')host();
- else if(a==='solo'||a==='duo')startRace(a);else if(a==='again')startRace(mode);else if(a==='go')startRace('host');
+ const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;audioOn();goFull();
+ if(a==='track'){raceTrack=(raceTrack+1)%TRACKS.length;e.target.textContent='Race track: '+TRACKS[raceTrack].name;}
+ else if(a==='copy'){const b=e.target;(navigator.clipboard?.writeText(joinUrl())||Promise.reject()).then(()=>b.textContent='Copied',()=>b.textContent=joinUrl());}
+ else if(a==='retry'){teardown();home();}
+ else if(a==='home')home();else if(a==='duo')startRace('duo');else if(a==='again')startRace(mode);else if(a==='go')startRace('host');
 });
 
 /* ---------- local multiplayer (PeerJS, needs a normal web host) ---------- */
-const PREFIX='dustloop-v3-';
+const PREFIX='dustloop-v4-';
 const PeerClass=()=>window.__Peer||window.Peer;
-function netError(msg){teardown();screen(`<div class="col"><p>${msg}</p><button data-a="home">Main menu</button></div>`);phase='menu';}
-function lobby(){
- const url=location.href.split('#')[0]+'#join-'+peer.code;
- screen(`<div class="col">${qrHtml(url)}<code>${url.replace(/[<&]/g,'')}</code></div>
- <div class="col"><p>Friends scan this to join. ${conns.length+1} of 4 drivers in. Empty seats go to the computer.</p><button class="main" data-a="go">Start race</button>${trackBtn()}<button data-a="home">Cancel</button></div>`);
-}
+function netError(msg){teardown();phase='menu';cars=[];screen(`<div class="col"><p>${msg}</p><button class="main" data-a="home">Practice on your own</button></div>`);}
 function host(){
- mode='host';myIndex=0;phase='lobby';cars=[];
  const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
- screen('<div class="col"><p>Setting up your race…</p><button data-a="home">Cancel</button></div>');
- const p=peer=new (PeerClass())(PREFIX+code);p.code=code;
- const timer=setTimeout(()=>{if(peer===p&&!p.ready)netError('Could not reach the matchmaking server. Check your connection and try again.')},10000);
- p.on('open',()=>{clearTimeout(timer);p.ready=true;if(peer===p)lobby();});
- p.on('error',()=>{if(peer===p&&!p.ready)netError('Could not set up a race on this network.')});
+ let p;
+ const failed=()=>{if(peer===p&&!p.ready){netNote='No join code. Check your connection.';lobby();}};
+ try{p=peer=new (PeerClass())(PREFIX+code);}catch(_){netNote='This browser cannot host friends.';return;}
+ p.code=code;setTimeout(failed,10000);
+ p.on('open',()=>{p.ready=true;netNote='';if(peer===p)lobby();});
+ p.on('error',failed);
+ p.on('disconnected',()=>{if(peer===p&&!p.destroyed)p.reconnect?.();});
  p.on('connection',c=>{
   c.on('open',()=>{
+   if(peer!==p)return;
    if(conns.length>=3||phase==='race'||phase==='count'){c.send({t:'no',why:conns.length>=3?'This race is full.':'A race is running. Scan again when it ends.'});return;}
-   conns.push(c);if(phase==='lobby')lobby();broadcast(true);});
+   conns.push(c);if(phase==='practice'){syncPractice();lobby();}broadcast(true);});
   c.on('data',d=>{const i=conns.indexOf(c)+1;if(i&&d&&d.t==='i'&&cars[i]&&!cars[i].cpu){cars[i].input=d.m&31;cars[i].steer=Math.max(-1,Math.min(1,+d.x||0));}});
   c.on('close',()=>{const i=conns.indexOf(c);if(i<0)return;
-   const racing=phase==='race'||phase==='count';
-   if(racing){if(cars[i+1])cars[i+1].cpu=true;conns[i]={open:false,send(){}};}else{conns.splice(i,1);if(phase==='lobby')lobby();else broadcast(true);}});
+   if(phase==='race'||phase==='count'){if(cars[i+1])cars[i+1].cpu=true;conns[i]={open:false,send(){}};return;}
+   conns.splice(i,1);if(phase==='practice'){cars.splice(i+1,1);syncPractice();lobby();}broadcast(true);});
  });
 }
 let lastCast=0;
 function broadcast(force){
- if(mode!=='host')return;const now=performance.now();if(!force&&now-lastCast<50)return;lastCast=now;
- if(phase!=='race'&&phase!=='count')conns=conns.filter(c=>c.open!==false);
+ if(mode!=='host'||!conns.length)return;const now=performance.now();if(!force&&now-lastCast<50)return;lastCast=now;
  const s={t:'s',track:trackNo,phase,clock,count,fin:finishOrder,cars:cars.map(c=>[c.x,c.y,c.a,c.nitro,c.boost,c.prog,c.done,c.cpu?1:0])};
  conns.forEach((c,i)=>{if(c.open)c.send({...s,you:i+1});});
 }
 function join(code){
- mode='guest';phase='lobby';cars=[];
+ teardown();mode='guest';phase='lobby';cars=[];
  screen('<div class="col"><p>Joining the race…</p><button data-a="home">Cancel</button></div>');
  const p=peer=new (PeerClass())();let joined=false;
  const fail=m=>{if(peer===p)netError(m);};
  setTimeout(()=>{if(!joined)fail('Could not connect. Put both phones on the same Wi-Fi and scan again.')},12000);
  p.on('error',()=>fail('That race was not found. Ask the host for a new code.'));
  p.on('open',()=>{const c=hostConn=p.connect(PREFIX+code,{reliable:false,serialization:'json'});
-  c.on('open',()=>{joined=true;screen('<div class="col"><p>You are in. Waiting for the host to start.</p><button data-a="home">Leave</button></div>');});
-  c.on('close',()=>fail('The host left the race.'));
+  c.on('open',()=>{joined=true;});
+  c.on('close',()=>fail('The host left.'));
   c.on('data',d=>{if(!d)return;if(d.t==='no'){joined=true;return fail(String(d.why).replace(/[<&]/g,''));}if(d.t==='s')applyState(d);});
  });
 }
 function applyState(d){
  if(d.track!==trackNo||!bg)buildTrack(d.track);
- if(d.phase==='count'&&phase!=='count')resetFx();
- const was=phase;myIndex=d.you;phase=d.phase;clock=d.clock;count=d.count;finishOrder=d.fin;
- cars=d.cars.map((v,i)=>{const old=cars[i];return{i,x:old?old.x:v[0],y:old?old.y:v[1],tx:v[0],ty:v[1],a:v[2],nitro:v[3],boost:v[4],prog:v[5],done:v[6],cpu:!!v[7]};});
- if(phase==='count'&&was!=='count'||phase==='race'&&was==='lobby')menu.hidden=true;
+ const was=phase,had=cars.length,me=myIndex;
+ if(d.phase!==was&&(d.phase==='count'||d.phase==='practice'))resetFx();
+ myIndex=d.you;phase=d.phase;clock=d.clock;count=d.count;finishOrder=d.fin;
+ cars=d.cars.map((v,i)=>{const old=was===d.phase&&cars[i];return{i,x:old?old.x:v[0],y:old?old.y:v[1],tx:v[0],ty:v[1],a:v[2],nitro:v[3],boost:v[4],prog:v[5],done:v[6],cpu:!!v[7]};});
+ if(phase==='practice'&&(was!=='practice'||had!==cars.length||me!==myIndex))screen(`<div class="card"><div class="side"><p>You're in. Practice until the host starts.</p>${driverList(cars.length,myIndex)}<button data-a="home">Leave</button></div></div>`,true);
+ if((phase==='count'||phase==='race')&&was!==phase)menu.hidden=true;
  if(phase==='done'&&was!=='done')showResults();
 }
 
@@ -2682,7 +2711,7 @@ function frame(now){
  else{if(cars.length){for(let i=0;i<(mode==='duo'?2:1);i++)if(cars[i]){cars[i].input=held[i]|keyHeld[i];cars[i].steer=stickX[i];}}
   acc+=dt;while(acc>=1/60){step(1/60);acc-=1/60;}broadcast();}
  if(padCol!==myIndex){padCol=myIndex;$('p1pad').style.setProperty('--col',COLORS[myIndex]);}
- const driving=phase==='race'||phase==='count';if(!driving&&wasDriving){$('p1pad').reset?.();$('p2pad').reset?.();}wasDriving=driving;$('p1pad').style.display=driving?'':'none';$('p2pad').style.display=driving?'':'none';
+ const driving=phase==='race'||phase==='count'||phase==='practice';if(!driving&&wasDriving){$('p1pad').reset?.();$('p2pad').reset?.();}wasDriving=driving;$('p1pad').style.display=driving?'':'none';$('p2pad').style.display=driving?'':'none';
  effects(dt);
  draw();updateHud();requestAnimationFrame(frame);
 }
@@ -2697,7 +2726,8 @@ for(const type of['dblclick','gesturestart','gesturechange'])document.addEventLi
 buildTrack(0);
 const joinCode=/^#join-([a-z0-9]{6})$/.exec(location.hash);
 if(joinCode&&!sandboxed)join(joinCode[1]);else home();
-addEventListener('hashchange',()=>{const m=/^#join-([a-z0-9]{6})$/.exec(location.hash);if(m&&!sandboxed){teardown();join(m[1]);}});
+document.addEventListener('pointerup',()=>goFull(),{once:true});
+addEventListener('hashchange',()=>{const m=/^#join-([a-z0-9]{6})$/.exec(location.hash);if(m&&!sandboxed)join(m[1]);});
 requestAnimationFrame(frame);
 </script>
 
