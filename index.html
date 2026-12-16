@@ -48,7 +48,7 @@ p{margin:0;color:var(--muted)}
 .card{pointer-events:auto;display:flex;gap:12px;align-items:center;margin:auto;padding:10px 12px;border-radius:16px;background:rgba(10,16,32,.86);box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .card .side{display:flex;flex-direction:column;gap:6px;width:190px}
 .card button{padding:7px 10px;font-size:12px}
-.card .row{display:flex;gap:6px}.card .row button{flex:1 1 auto;padding:6px 4px;font-size:11px;overflow-wrap:anywhere}
+.card .row{display:flex;flex-wrap:wrap;gap:6px}.card .row button{flex:1 1 auto;padding:6px 4px;font-size:11px;overflow-wrap:anywhere}
 .card ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;text-align:left;font:12px var(--disp)}
 .card li{display:flex;align-items:center;gap:5px;white-space:nowrap}.card li i{width:9px;height:9px;border-radius:50%;flex:none}.card li.open{opacity:.4}
 .card #qr,.card .wait{width:min(132px,36vh);margin:0 auto}.card .wait{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px dashed rgba(255,255,255,.3);border-radius:10px;font-size:13px;box-sizing:border-box;padding:8px}
@@ -64,6 +64,7 @@ p{margin:0;color:var(--muted)}
 .card li button{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;max-width:74px}
 .res{border-collapse:collapse;font:13px var(--disp);font-variant-numeric:tabular-nums;margin:0 auto}.res td,.res th{padding:3px 6px;text-align:right;white-space:nowrap}.res th{font:11px var(--body);color:var(--muted)}.res .who{text-align:left}
 .col.wide{width:min(420px,56vw)}.col.wide+.col{width:min(220px,32vw)}
+.recs{display:flex;flex-direction:column;gap:8px;margin:auto;width:min(460px,100%)}.recs .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.recs .res{width:100%;font-size:12px}.recs .res td{padding:1px 5px}.recs .pick button{padding:7px 14px}.recs>button{align-self:center;padding:7px 28px}
 #qr{background:#fff;padding:9px;border-radius:10px;width:min(210px,56vh);margin:0 auto}
 #qr svg{display:block;width:100%;height:auto}
 code{font:11px ui-monospace,monospace;word-break:break-all;user-select:text;-webkit-user-select:text}
@@ -2563,7 +2564,7 @@ function step(dt){
   if(d>0&&d<24&&Math.abs(a.z-b.z)<10&&onBridge(a)===onBridge(b)){const nx=dx/d,ny=dy/d,push=(24-d)/2;a.x-=nx*push;a.y-=ny*push;b.x+=nx*push;b.y+=ny*push;
    const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rel<0){a.vx+=nx*rel*.7;a.vy+=ny*rel*.7;b.vx-=nx*rel*.7;b.vy-=ny*rel*.7;}}}
  const humans=cars.filter(c=>!c.cpu);
- if(!practice&&humans.length&&humans.every(c=>c.done)){phase='done';showResults();broadcast(true);}
+ if(!practice&&humans.length&&humans.every(c=>c.done)){phase='done';saveTimes();showResults();broadcast(true);}
 }
 function draw(){
  const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=r.width*dpr|0,h=r.height*dpr|0;
@@ -2675,6 +2676,7 @@ const trackBtn=()=>`<button data-a="track">Race track: ${TRACKS[raceTrack].name}
 function teardown(){if(peer){const p=peer;peer=null;try{p.destroy()}catch(_){}}conns=[];hostConn=null;netNote='';}
 /* home is your own practice lap, with the door open for friends */
 function home(){
+ viewing=false;
  $('namebox').hidden=true;
  if(mode==='guest'){teardown();try{history.replaceState(null,'',location.pathname)}catch(_){}}
  mode='host';myIndex=0;finishOrder=[];conns=conns.filter(c=>c.open!==false);
@@ -2693,15 +2695,16 @@ function qrHtml(url){const q=qrcode(0,'M');q.addData(url);q.make();return `<div 
 const joinUrl=()=>sandboxed?PUBLIC_URL:peer&&peer.ready?location.href.split('#')[0]+'#join-'+peer.code:'';
 const driverList=(n,me)=>`<ul>${[0,1,2,3].map(i=>`<li class="${i<n?'':'open'}"><i style="background:${COLORS[i]}"></i>${i>=n?'Open seat':i===me?`<button data-a="name" aria-label="Change your name">${nameOf(i)}</button> ✎`:nameOf(i)}</li>`).join('')}</ul>`;
 function lobby(){
- if(mode!=='host'||phase!=='practice')return;
+ if(mode!=='host'||phase!=='practice'||viewing)return;
  const url=joinUrl();
  if(tucked){screen(`<button class="pill" data-a="tuck">${TRACKS[raceTrack].name} · ${conns.length+1}/4 · Show join card</button>`,true);return;}
  screen(`<div class="card"><div>${url?qrHtml(url):`<div class="wait">${netNote||'Making your join code…'}</div>`}<p>${sandboxed?'Scan for the online version':'Scan to join'}</p></div>
  <div class="side">${driverList(conns.length+1,0)}<button class="main" data-a="go">Start race</button>
  <div class="pick"><button data-a="prev" aria-label="Previous track">◀</button><span>${TRACKS[raceTrack].name}<small>${raceTrack+1} of ${TRACKS.length}</small></span><button data-a="next" aria-label="Next track">▶</button></div>
- <div class="row">${netNote?'<button data-a="retry">Retry</button>':url?'<button data-a="copy">Copy link</button>':''}${conns.length?'':'<button data-a="duo">2 players</button>'}<button data-a="tuck">Hide</button></div></div></div>`,true);
+ <div class="row">${netNote?'<button data-a="retry">Retry</button>':url?'<button data-a="copy">Copy link</button>':''}${conns.length?'':'<button data-a="duo">2 players</button>'}<button data-a="tuck">Hide</button>${recordsBtn()}</div></div></div>`,true);
 }
 function startRace(m){
+ viewing=false;
  $('namebox').hidden=true;
  if(m==='duo')teardown();
  mode=m;buildTrack(raceTrack);finishOrder=[];held[0]=held[1]=0;
@@ -2712,9 +2715,10 @@ function startRace(m){
  $('p2pad').hidden=m!=='duo';resetFx();phase='count';count=3;menu.hidden=true;
 }
 function renderResults(){
+ if(viewing)return;
  const order=[...cars].sort((a,b)=>place(a)-place(b)),mine=mode==='duo'?-1:myIndex;
  const rows=order.map((c,i)=>`<tr style="color:${COLORS[c.i]}"><td>${i+1}</td><td class="who">${nameOf(c.i)}${c.cpu?' (CPU)':c.i===mine?' (you)':''}</td>${[0,1,2].map(k=>`<td>${fmt(c.laps[k])}</td>`).join('')}<td>${c.done?fmt(c.done):'–'}</td></tr>`).join('');
- screen(`<div class="col wide"><h1>FINISH</h1><table class="res"><tr><th></th><th class="who">Driver</th><th>Lap 1</th><th>Lap 2</th><th>Lap 3</th><th>Race</th></tr>${rows}</table></div><div class="col"><button data-a="name">✎ ${myName||'Set your name'}</button>${mode==='guest'?'<p>Waiting for the host</p><button data-a="home">Leave</button>':`<button class="main" data-a="again">Race again</button>${trackBtn()}<button data-a="home">Back to practice</button>`}</div>`);
+ screen(`<div class="col wide"><h1>FINISH</h1><table class="res"><tr><th></th><th class="who">Driver</th><th>Lap 1</th><th>Lap 2</th><th>Lap 3</th><th>Race</th></tr>${rows}</table></div><div class="col"><button data-a="name">✎ ${myName||'Set your name'}</button>${recordsBtn()}${mode==='guest'?'<p>Waiting for the host</p><button data-a="home">Leave</button>':`<button class="main" data-a="again">Race again</button>${trackBtn()}<button data-a="home">Back to practice</button>`}</div>`);
 }
 function showResults(){renderResults();confetti();}
 menu.addEventListener('click',e=>{
@@ -2723,10 +2727,34 @@ menu.addEventListener('click',e=>{
  else if(a==='prev'||a==='next'){raceTrack=(raceTrack+(a==='next'?1:TRACKS.length-1))%TRACKS.length;buildTrack(raceTrack);resetFx();cars=[];clock=0;syncPractice();lobby();broadcast(true);}
  else if(a==='tuck'){tucked=!tucked;lobby();}
  else if(a==='name')openName();
+ else if(a==='records')showRecords(phase==='done'?trackNo:mode==='guest'?trackNo:raceTrack);
+ else if(a==='rprev'||a==='rnext')showRecords((recTrack+(a==='rnext'?1:TRACKS.length-1))%TRACKS.length);
+ else if(a==='rback')closeRecords();
  else if(a==='copy'){const b=e.target;(navigator.clipboard?.writeText(joinUrl())||Promise.reject()).then(()=>b.textContent='Copied',()=>b.textContent=joinUrl());}
  else if(a==='retry'){teardown();home();}
  else if(a==='home')home();else if(a==='duo')startRace('duo');else if(a==='again')startRace(mode);else if(a==='go')startRace('host');
 });
+
+/* ---------- all-time records, kept on the server ---------- */
+let viewing=false,recTrack=0,recReq=0;
+const recordsBtn=()=>sandboxed?'':'<button data-a="records">Records</button>';
+async function showRecords(track){
+ viewing=true;recTrack=track;const req=++recReq;
+ const paint=body=>{if(!viewing||req!==recReq)return;screen(`<div class="recs"><div class="pick"><button data-a="rprev" aria-label="Previous track">◀</button><span>${TRACKS[recTrack].name}<small>All-time records</small></span><button data-a="rnext" aria-label="Next track">▶</button></div>${body}<button data-a="rback">Back</button></div>`);};
+ paint('<p>Loading…</p>');
+ try{
+  const res=await fetch('/api/scores?track='+track),d=await res.json();if(!res.ok)throw 0;
+  const table=(title,list)=>`<table class="res"><tr><th></th><th class="who">${title}</th><th></th></tr>${(Array.isArray(list)?list:[]).slice(0,8).map((e,i)=>`<tr><td>${i+1}</td><td class="who">${clean(e.name)}</td><td>${fmt(+e.t)}</td></tr>`).join('')||'<tr><td></td><td class="who">No times yet</td><td></td></tr>'}</table>`;
+  paint(`<div class="two">${table('Best race',d.race)}${table('Best lap',d.lap)}</div>`);
+ }catch(_){paint('<p>Records aren\u2019t available right now.</p>');}
+}
+function closeRecords(){viewing=false;if(phase==='done')renderResults();else if(mode==='guest')guestCard();else lobby();}
+/* the host runs the race, so it sends everyone's times once */
+function saveTimes(){
+ if(sandboxed)return;
+ const results=cars.filter(c=>!c.cpu&&c.done&&c.laps.length===LAPS).map(c=>({name:nameOf(c.i),race:c.done,lap:Math.min(...c.laps)}));
+ if(results.length)fetch('/api/scores',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({track:trackNo,results}),keepalive:true}).catch(()=>{});
+}
 
 /* ---------- local multiplayer (PeerJS, needs a normal web host) ---------- */
 const PREFIX='dustloop-v6-';
@@ -2773,7 +2801,7 @@ function join(code){
   c.on('data',d=>{if(!d)return;if(d.t==='no'){joined=true;return fail(String(d.why).replace(/[<&]/g,''));}if(d.t==='s')applyState(d);});
  });
 }
-function guestCard(){screen(`<div class="card"><div class="side"><p>You're in. Practice until the host starts.</p>${driverList(cars.length,myIndex)}<button data-a="home">Leave</button></div></div>`,true);}
+function guestCard(){if(viewing)return;screen(`<div class="card"><div class="side"><p>You're in. Practice until the host starts.</p>${driverList(cars.length,myIndex)}${recordsBtn()}<button data-a="home">Leave</button></div></div>`,true);}
 function applyState(d){
  if(d.track!==trackNo||!bg)buildTrack(d.track);
  const was=phase,had=cars.length,me=myIndex,oldNames=guestNames.join();
@@ -2782,7 +2810,8 @@ function applyState(d){
  myIndex=d.you;phase=d.phase;clock=d.clock;count=d.count;finishOrder=d.fin;
  cars=d.cars.map((v,i)=>{const old=was===d.phase&&cars[i];return{i,x:old?old.x:v[0],y:old?old.y:v[1],tx:v[0],ty:v[1],a:v[2],nitro:v[3],boost:v[4],prog:v[5],done:v[6],cpu:!!v[7],z:v[8],idx:v[9],lap:v[10],lapStart:v[11],best:v[12],last:v[13],laps:v[14]||[]};});
  if(phase==='practice'&&(was!=='practice'||had!==cars.length||me!==myIndex||renamed))guestCard();
- if((phase==='count'||phase==='race')&&was!==phase)menu.hidden=true;
+ if((phase==='count'||phase==='race')&&was!==phase){viewing=false;menu.hidden=true;}
+ if(phase==='practice'&&was!=='practice'){viewing=false;guestCard();}
  if(phase==='done'){if(was!=='done')showResults();else if(renamed)renderResults();}
 }
 
