@@ -2510,7 +2510,7 @@ function buildTrack(i){
  }
  skid=document.createElement('canvas');skid.width=W+M*2;skid.height=H+M*2;
 }
-let bridges=[],ramps=[],slicks=[],picks=[],deck=null;
+let bridges=[],ramps=[],slicks=[],deck=null;
 const apart=(a,b)=>{const n=path.length,d=Math.abs(a-b)%n;return Math.min(d,n-d);};
 function findFeatures(t){
  const n=path.length,at=i=>path[(i+n)%n];bridges=[];ramps=[];
@@ -2535,14 +2535,7 @@ function findSlicks(t){
  for(const at of[.27,.55,.8]){for(let k=0;k<n*.12;k++){const i=(Math.round(at*n)+(k%2?k+1>>1:-(k>>1))+n)%n;if(!ok(i))continue;
    const a=path[i],b=path[(i+1)%n],an=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(used.length%2?1:-1)*t.w*.2;
    used.push(i);slicks.push({x:a[0]-Math.sin(an)*side,y:a[1]+Math.cos(an)*side,a:an});break;}}
- /* three nitro cans between them */
- picks=[];
- for(const at of[.16,.43,.69]){for(let k=0;k<n*.24;k++){const i=(Math.round(at*n)+(k%2?k+1>>1:-(k>>1))+n)%n;if(!ok(i,8,1.05,90,2,50))continue;
-   const a=path[i],b=path[(i+1)%n],an=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(picks.length%2?1:-1)*t.w*.14;
-   used.push(i);picks.push({x:a[0]-Math.sin(an)*side,y:a[1]+Math.cos(an)*side,wait:0,had:true});break;}}
 }
-/* cans are for the chasing pack: whoever is in front drives straight through them */
-const leads=c=>phase==='race'&&place(c)===1;
 /* slipstream: another car close ahead, going your way, punches a hole in the air */
 function towing(c){
  if(c.z>0)return false;const cos=Math.cos(c.a),sin=Math.sin(c.a);
@@ -2550,7 +2543,7 @@ function towing(c){
   return d>30&&d<140&&(dx*cos+dy*sin)/d>.93&&Math.cos(o.a-c.a)>.7;});
 }
 const onBridge=c=>bridges.some(b=>apart(b.i,c.idx)<=b.half);
-function resetFx(){for(const p of picks){p.wait=0;p.had=true;}parts=[];fxState=[];shake=0;if(skid)skid.getContext('2d').clearRect(0,0,skid.width,skid.height);}
+function resetFx(){parts=[];fxState=[];shake=0;if(skid)skid.getContext('2d').clearRect(0,0,skid.width,skid.height);}
 function add(x,y,vx,vy,life,size,color,grow){if(parts.length<420)parts.push({x,y,vx,vy,life,max:life,size,color,grow:grow||0});}
 function confetti(){flash=0;for(let k=0;k<180;k++)add(Math.random()*W,-20-Math.random()*200,(Math.random()-.5)*50,90+Math.random()*120,3+Math.random()*2,3+Math.random()*3,COLORS[k%4]);}
 /* effects come from how cars move, so joined phones see them too */
@@ -2581,7 +2574,6 @@ function effects(dt){
    if(!o.boost){whoosh();if(c===mine)shake=4;}}
   o.boost=boosting;o.x=c.x;o.y=c.y;o.vx=vx;o.vy=vy;
  }
- for(const p of picks){const have=!(p.wait>0);if(p.had&&!have&&racing){for(let j=0;j<14;j++)add(p.x,p.y,(Math.random()-.5)*170,(Math.random()-.5)*170,.35,3,j%2?'#5ff0ff':'#ffffff');if(mine&&Math.hypot(mine.x-p.x,mine.y-p.y)<60)tone(520,1040,.16,'square',.07);}p.had=have;}
  for(const p of parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.size=Math.max(.5,p.size+p.grow*dt);}
  parts=parts.filter(p=>p.life>0);shake=Math.max(0,shake-dt*24);
  engine(mine&&(racing||phase==='count')?Math.hypot(fxState[mine.i]?.vx||0,fxState[mine.i]?.vy||0):-1);
@@ -2597,7 +2589,7 @@ function goFull(){const d=document.documentElement;if(!matchMedia('(pointer:coar
 function screen_lock(){try{window.screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}
 function makeCar(i,cpu){
  const n=path.length,row=(i/2|0),k=(n-6-row*5)%n,a=path[k],b=path[(k+1)%n],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(i%2?1:-1)*20;
- return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:2,draft:0,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,skill:.86+i*.025};
+ return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,draft:0,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,skill:.86+i*.025};
 }
 /* input bits: 1 left, 2 right, 4 gas, 8 brake, 16 nitro */
 function cpuInput(c){
@@ -2644,9 +2636,6 @@ function step(dt){
   if(!c.done&&Math.floor(c.prog/n)>c.lap){c.lap++;c.last=clock-c.lapStart;c.lapStart=clock;if(!c.best||c.last<c.best)c.best=c.last;if(!practice)c.laps.push(c.last);}
   if(!practice&&!c.done&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);}
  }
- for(const p of picks){if(p.wait>0){p.wait-=dt;continue;}
-  const c=cars.find(c=>!c.done&&c.z<8&&!onBridge(c)&&(practice||c.nitro<3&&!leads(c))&&(c.x-p.x)**2+(c.y-p.y)**2<26*26);
-  if(c){if(!practice)c.nitro++;p.wait=6;}}
  /* each car is solid from nose to tail: two circles along its length, about the size it is drawn */
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j];
   if(Math.abs(a.x-b.x)>40||Math.abs(a.y-b.y)>40||Math.abs(a.z+deckLift(a)-b.z-deckLift(b))>=12)continue;
@@ -2676,7 +2665,6 @@ function draw(){
   box(-2,-6,11,12,3,'#14213d');box(6,-5,2,10,1,'#9fd8ff');box(-8,-5,7,10,2,COLORS[c.i]);
   g.fillStyle='#fff';g.fillRect(9,-2,6,4);box(-19,-9,4,18,1,'#10131f');box(13,-7,3,4,1,'#fff6b0');box(13,3,3,4,1,'#fff6b0');
   g.restore();};
- for(const p of picks){if(p.wait>0)continue;g.fillStyle='#22c7ea';g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(p.x,p.y,10,0,7);g.fill();g.stroke();}
  cars.filter(c=>!onBridge(c)).sort((a,b)=>a.z-b.z).forEach(car);
  if(deck){g.drawImage(deck,-M,-M,W+M*2,H+M*2);
   /* outline cars hidden under an overpass */
@@ -2896,7 +2884,7 @@ function saveTimes(){
 }
 
 /* ---------- local multiplayer (PeerJS, needs a normal web host) ---------- */
-const PREFIX='dustloop-v11-';
+const PREFIX='dustloop-v12-';
 const PeerClass=()=>window.__Peer||window.Peer;
 function netError(msg){teardown();phase='menu';cars=[];screen(`<div class="col"><p>${msg}</p><button class="main" data-a="home">Practice on your own</button></div>`);}
 function host(){
@@ -2931,7 +2919,7 @@ function host(){
 let lastCast=0;
 function broadcast(force){
  const list=mode==='host'?guests():[];if(!list.length)return;const now=performance.now();if(!force&&now-lastCast<50)return;lastCast=now;
- const s={t:'s',track:trackNo,phase,clock,count,fin:finishOrder,cars:cars.map(c=>[c.x,c.y,c.a,c.nitro,c.boost,c.prog,c.done,c.cpu?1:0,c.z,c.idx,c.lap,c.lapStart,c.best,c.last,c.laps]),names:[0,1,2,3].map(nameOf),watch:watchList(),pk:picks.map(p=>p.wait>0?0:1),ser:standings()};
+ const s={t:'s',track:trackNo,phase,clock,count,fin:finishOrder,cars:cars.map(c=>[c.x,c.y,c.a,c.nitro,c.boost,c.prog,c.done,c.cpu?1:0,c.z,c.idx,c.lap,c.lapStart,c.best,c.last,c.laps]),names:[0,1,2,3].map(nameOf),watch:watchList(),ser:standings()};
  list.forEach(c=>{if(c.open)c.send({...s,you:drivers().indexOf(c),seated:seats.includes(c)});});
 }
 function join(code){
@@ -2950,7 +2938,6 @@ function join(code){
 function guestCard(){if(viewing)return;screen(`<div class="card"><div class="side"><p>${guestSeated?'You\u2019re in. Practice until the host starts.':'You\u2019re watching. You\u2019ll get the next open seat.'}</p>${driverList(cars.length,myIndex)}${seatBits()}<button data-a="home">Leave</button></div></div>`,true);}
 function applyState(d){
  if(d.track!==trackNo||!bg)buildTrack(d.track);
- (d.pk||[]).forEach((v,i)=>{if(picks[i])picks[i].wait=v?0:1;});
  const z=d.ser;guestSer=z&&Array.isArray(z.rows)?{r:+z.r,done:!!z.done,next:clean(z.next)&&String(z.next).replace(/[<>&"'`]/g,''),rows:z.rows.map(r=>[String(r[0]).replace(/[<>&"'`]/g,'').slice(0,18),+r[1],+r[2],+r[3]])}:null;
  const was=phase,had=cars.length,mine=myIndex,oldNames=guestNames.join(),oldSeats=guestSeated+'|'+guestWatch.join();
  guestWatch=(Array.isArray(d.watch)?d.watch:[]).map(clean);guestSeated=!!d.seated;const moved=oldSeats!==guestSeated+'|'+guestWatch.join();
@@ -3048,14 +3035,6 @@ function car3(P,c,z){
  const parts2=[[-7,0,()=>box(-10,3,-7,7,11,18,'#24365c',1.5)],[-16,0,()=>{box(-17,-13,-7,-5,11,15,'#15151a');box(-17,-13,5,7,11,15,'#15151a');box(-19,-14,-10,10,15,17,col,1.15);}]];
  parts2.sort((a,b)=>depth(b[0],b[1])-depth(a[0],a[1])).forEach(o=>o[2]());
 }
-function can(P,p){
- const bob=still?0:Math.sin(performance.now()/220+p.x)*3,a=project(P,p.x,p.y,0),b=project(P,p.x,p.y,20+bob);if(!a||!b)return;const k=P.f/a[2];
- const locked=cars[myIndex]&&leads(cars[myIndex]);
- if(!locked){g.fillStyle='rgba(95,240,255,.35)';g.beginPath();g.ellipse(a[0],a[1],17*k,11*k,0,0,7);g.fill();}
- g.save();g.globalAlpha=locked?.3:1;g.translate(b[0],b[1]);g.scale(k*1.25,k*1.25);
- g.fillStyle='#0b2b3d';g.fillRect(-8,-12,16,23);g.fillStyle='#22c7ea';g.fillRect(-6,-10,12,19);g.fillStyle='#bff7ff';g.fillRect(-3,-15,6,4);
- g.fillStyle='#fff';g.beginPath();g.moveTo(2,-9);g.lineTo(-5,1);g.lineTo(0,1);g.lineTo(-2,8);g.lineTo(5,-2);g.lineTo(0,-2);g.fill();g.restore();
-}
 function deckLift(c){if(!onBridge(c))return 0;for(const b of bridges){const k=apart(b.i,c.idx);if(k<=b.half)return 24*Math.min(1,(b.half-k)/(b.half*.45));}return 0;}
 function draw3(){
  const show=gl&&!gl.isContextLost()&&bg&&floor3;gc.hidden=!show;if(!show){cam=null;return false;}
@@ -3071,7 +3050,6 @@ function draw3(){
  for(const j of ramps){const v=path[j],u=path[(j+1)%n],a=Math.atan2(u[1]-v[1],u[0]-v[0]),co=Math.cos(a),si=Math.sin(a),hw=t.w/2-5,at=(fx,sy,z)=>[v[0]+co*fx-si*sy,v[1]+si*fx+co*sy,z];
   const d=sub(P,v[0],v[1],0);add3(d+30,()=>{for(const e of[-hw,hw])poly(P,[at(-20,e,0),at(16,e,0),at(16,e,11)],'#6b4526');poly(P,[at(16,-hw,0),at(16,hw,0),at(16,hw,11),at(16,-hw,11)],'#7a5230');
    poly(P,[at(-20,-hw,0),at(-20,hw,0),at(16,hw,11),at(16,-hw,11)],'#d9a864');poly(P,[at(11,-hw,9.5),at(11,hw,9.5),at(16,hw,11),at(16,-hw,11)],'#ffcb2f');});}
- for(const p of picks){if(p.wait>0)continue;add3(sub(P,p.x,p.y,0)+8,()=>can(P,p));}
  let deckFar=-1e9;
  for(const b of bridges)for(let k=-b.half;k<b.half;k+=2){const seg=[k,Math.min(b.half,k+2)].map(q=>{const i=(b.i+q+n)%n,v=path[i],u=path[(i+1)%n],a=Math.atan2(u[1]-v[1],u[0]-v[0]),z=24*Math.min(1,(b.half-Math.abs(q))/(b.half*.45)),o=(t.w+12)/2,nx=-Math.sin(a)*o,ny=Math.cos(a)*o;return{l:[v[0]+nx,v[1]+ny,z],r:[v[0]-nx,v[1]-ny,z]};});
   const [A,B]=seg,d=sub(P,(A.l[0]+B.r[0])/2,(A.l[1]+B.r[1])/2,(A.l[2]+B.r[2])/2);deckFar=Math.max(deckFar,d);
