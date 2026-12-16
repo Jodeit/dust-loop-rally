@@ -53,6 +53,8 @@ p{margin:0;color:var(--muted)}
 .card li{display:flex;align-items:center;gap:5px;white-space:nowrap}.card li i{width:9px;height:9px;border-radius:50%;flex:none}.card li.open{opacity:.4}
 .card #qr,.card .wait{width:min(132px,36vh);margin:0 auto}.card .wait{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px dashed rgba(255,255,255,.3);border-radius:10px;font-size:13px;box-sizing:border-box;padding:8px}
 .card p{font-size:12px;margin-top:3px}
+.card .qrbtn{display:block;margin:0 auto;padding:0;border:0;background:none;border-radius:10px}.card .qrbtn #qr{pointer-events:none}
+#qrnote{max-width:160px;margin-inline:auto;overflow-wrap:anywhere}
 #menu.lobby .pill{pointer-events:auto;position:absolute;top:44px;background:rgba(10,16,32,.8);font-size:12px;padding:6px 12px}
 .pick{display:flex;align-items:center;gap:4px}.card .pick button{padding:7px 11px}
 .pick span{flex:1;font:12px var(--disp);line-height:1.15}.pick small{display:block;font:10px var(--body);color:var(--muted)}
@@ -2705,7 +2707,7 @@ function lobby(){
  if(mode!=='host'||phase!=='practice'||viewing)return;
  const url=joinUrl();
  if(tucked){screen(`<button class="pill" data-a="tuck">${TRACKS[raceTrack].name} · ${conns.length+1}/4 · Show join card</button>`,true);return;}
- screen(`<div class="card"><div>${url?qrHtml(url):`<div class="wait">${netNote||'Making your join code…'}</div>`}<p>${sandboxed?'Scan for the online version':'Scan to join'}</p></div>
+ screen(`<div class="card"><div>${url?`<button class="qrbtn" data-a="share" aria-label="Share the join link">${qrHtml(url)}</button>`:`<div class="wait">${netNote||'Making your join code…'}</div>`}<p id="qrnote">${!url?'Scan to join':sandboxed?'Online version · tap to share':'Scan or tap to share'}</p></div>
  <div class="side">${driverList(conns.length+1,0)}<button class="main" data-a="go">Start race</button>
  <div class="pick"><button data-a="prev" aria-label="Previous track">◀</button><span>${TRACKS[raceTrack].name}<small>${raceTrack+1} of ${TRACKS.length}</small></span><button data-a="next" aria-label="Next track">▶</button></div>
  <div class="row">${netNote?'<button data-a="retry">Retry</button>':url?'<button data-a="copy">Copy link</button>':''}${conns.length?'':'<button data-a="duo">2 players</button>'}<button data-a="tuck">Hide</button>${recordsBtn()}</div></div></div>`,true);
@@ -2728,8 +2730,16 @@ function renderResults(){
  screen(`<div class="col wide"><h1>FINISH</h1><table class="res"><tr><th></th><th class="who">Driver</th><th>Lap 1</th><th>Lap 2</th><th>Lap 3</th><th>Race</th></tr>${rows}</table></div><div class="col"><button data-a="name">✎ ${myName||'Set your name'}</button>${recordsBtn()}${mode==='guest'?'<p>Waiting for the host</p><button data-a="home">Leave</button>':`<button class="main" data-a="again">Race again</button>${trackBtn()}<button data-a="home">Back to practice</button>`}</div>`);
 }
 function showResults(){renderResults();confetti();}
+/* tapping the QR code opens the share sheet (AirDrop, Messages, copy) */
+function shareLink(){
+ const url=joinUrl(),note=m=>{const p=$('qrnote');if(p)p.textContent=m;};if(!url)return;
+ const copy=()=>(navigator.clipboard?.writeText(url)||Promise.reject()).then(()=>note('Link copied'),()=>note(url));
+ if(navigator.share)navigator.share({title:'Dust Loop Rally',text:'Race me on Dust Loop Rally',url}).catch(e=>{if(e.name!=='AbortError')copy();});else copy();
+}
 menu.addEventListener('click',e=>{
- const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;audioOn();goFull();
+ const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+ if(a==='share')return shareLink(); /* before goFull, which can use up the tap the share sheet needs */
+ audioOn();goFull();
  if(a==='track'){raceTrack=(raceTrack+1)%TRACKS.length;e.target.textContent='Race track: '+TRACKS[raceTrack].name;}
  else if(a==='prev'||a==='next'){raceTrack=(raceTrack+(a==='next'?1:TRACKS.length-1))%TRACKS.length;buildTrack(raceTrack);resetFx();cars=[];clock=0;syncPractice();lobby();broadcast(true);}
  else if(a==='tuck'){tucked=!tucked;lobby();}
