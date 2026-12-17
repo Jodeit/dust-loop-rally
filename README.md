@@ -3,7 +3,7 @@
 Top-down dirt racer for phones. One static file (index.html), no build step.
 The host taps "Host friends with a QR code" and up to three others scan to join.
 
-Bundles qrcode-generator 1.4.4 and PeerJS 1.5.4 (both MIT).
+Bundles qrcode-generator 1.4.4 (MIT), PeerJS 1.5.4 (MIT), and jsQR 1.4.0 (Apache-2.0).
 
 Play: https://dust-loop-rally.vercel.app
 
