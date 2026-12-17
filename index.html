@@ -2667,7 +2667,7 @@ function step(dt){
 }
 function draw(){
  if(draw3())return;
- const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=r.width*dpr|0,h=r.height*dpr|0;
+ const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=r.width*dpr|0,h=r.height*dpr|0;if(!w||!h)return;
  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
  const s=Math.min(w/W,h/H),jx=still?0:(Math.random()-.5)*shake*dpr,jy=still?0:(Math.random()-.5)*shake*dpr;
  g.setTransform(1,0,0,1,0,0);g.fillStyle=TRACKS[trackNo].ground;g.fillRect(0,0,w,h);
@@ -3139,6 +3139,8 @@ function applyMeta(d){
 const gc=$('gl'),gl=gc.getContext('webgl',{antialias:true,alpha:false})||gc.getContext('webgl',{alpha:false})||gc.getContext('webgl2',{antialias:true,alpha:false})||gc.getContext('experimental-webgl');
 let cam=null,prog3,U3={},quad,floorTex,skidTex,texFor=null,skidFor=0,sprites=[],fit=null;
 const skidSmall=document.createElement('canvas');skidSmall.width=skidSmall.height=1024;
+const floor2d=document.createElement('canvas'),skid2d=document.createElement('canvas');
+let floor2dFor=null,skid2dFor=0;
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const shade=(h,k)=>'rgb('+rgb(h).map(v=>Math.min(255,v*k|0))+')';
 function initGl(){
@@ -3185,7 +3187,7 @@ function camera(yw,pitch,C,f,cx,cy){const c=Math.cos(yw),s=Math.sin(yw),cp=Math.
 /* tilt: stand back just far enough for the whole circuit to fit */
 function tiltCam(w,h){
  const key=trackNo+'|'+w+'|'+h;if(fit&&fit.key===key)return fit.cam;
- const yw=-Math.PI/2,pitch=.92,f=h*2.2,t=TRACKS[trackNo],m=t.w/2+22,pts=[];for(const v of path)for(const [a,b] of[[m,0],[-m,0],[0,m],[0,-m]])pts.push([v[0]+a,v[1]+b]);
+ const yw=-Math.PI/2,pitch=.92,f=Math.min(h*2.2,w*1.05),t=TRACKS[trackNo],m=t.w/2+22,pts=[];for(const v of path)for(const [a,b] of[[m,0],[-m,0],[0,m],[0,-m]])pts.push([v[0]+a,v[1]+b]);
  const at=dist=>camera(yw,pitch,[W/2-Math.cos(yw)*Math.cos(pitch)*dist,H/2-Math.sin(yw)*Math.cos(pitch)*dist,dist*Math.sin(pitch)],f,w/2,h/2);
  const box=P=>{let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const v of pts){const p=project(P,v[0],v[1],0);if(!p)return null;x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}return[x0,x1,y0,y1];};
  let lo=300,hi=60000;for(let i=0;i<34;i++){const mid=(lo+hi)/2,b=box(at(mid));if(b&&b[1]-b[0]<w*.97&&b[3]-b[2]<h*.9)hi=mid;else lo=mid;}
@@ -3220,12 +3222,47 @@ function car3(P,c,z){
  parts2.sort((a,b)=>depth(b[0],b[1])-depth(a[0],a[1])).forEach(o=>o[2]());
 }
 function deckLift(c){if(!onBridge(c))return 0;for(const b of bridges){const k=apart(b.i,c.idx);if(k<=b.half)return 24*Math.min(1,(b.half-k)/(b.half*.45));}return 0;}
+/* pure 2D Canvas perspective floor when WebGL is unavailable/lost: exact match to WebGL projection */
+function worldYAt(P,sy){
+ const q=(P.cy-sy)/P.f,den=P.U[1]-q*P.F[1];if(Math.abs(den)<1e-6)return null;
+ const dy=-P.C[2]*(q*P.F[2]-P.U[2])/den,d=dy*P.F[1]-P.C[2]*P.F[2];
+ return d<25?null:[P.C[1]+dy,d];
+}
+function projectStrips(ctx,P,w,h,src,srcScale,step){
+ for(let sy=0;sy<h;sy+=step){
+  const a=worldYAt(P,sy),b=worldYAt(P,sy+step);if(!a||!b)continue;
+  const y0=Math.min(a[0],b[0]),y1=Math.max(a[0],b[0]);if(y1<-M||y0>H+M)continue;
+  const dm=(a[1]+b[1])*.5,dx0=P.cx+P.f*(-M-P.C[0])/dm,dx1=P.cx+P.f*(W+M-P.C[0])/dm;
+  const s0=Math.max(0,(y0+M)*srcScale),s1=Math.min(src.height,(y1+M)*srcScale);
+  if(s1>s0)ctx.drawImage(src,0,s0,src.width,Math.max(.5,s1-s0),dx0,sy,dx1-dx0,step+.75);
+ }
+}
+function drawFloor2d(P,w,h){
+ const key=trackNo+'|'+w+'|'+h+'|'+(bg?1:0);
+ if(floor2dFor!==key||texFor!==bg){
+  floor2dFor=key;texFor=bg;makeSprites(TRACKS[trackNo]);skid2dFor=0;skidDirty=true;
+  floor2d.width=skid2d.width=w;floor2d.height=skid2d.height=h;
+  const q=floor2d.getContext('2d'),t=TRACKS[trackNo];
+  const hz=Math.max(0,Math.min(h,P.cy-P.f*(P.U[1]/P.F[1])));
+  q.fillStyle=t.deco==='pine'?'rgb(158,191,230)':'rgb(140,189,237)';q.fillRect(0,0,w,hz);
+  q.fillStyle=t.ground;q.fillRect(0,hz,w,h-hz);
+  projectStrips(q,P,w,h,floor3,1.5,2);
+ }
+ if(skidDirty&&skid2dFor--<=0){
+  skid2dFor=6;skidDirty=false;
+  const q=skid2d.getContext('2d');q.clearRect(0,0,w,h);
+  projectStrips(q,P,w,h,skid,1,6);
+ }
+ g.setTransform(1,0,0,1,0,0);g.drawImage(floor2d,0,0);g.drawImage(skid2d,0,0);
+}
 function draw3(){
- const show=gl&&!gl.isContextLost()&&bg&&floor3;gc.hidden=!show;if(!show){cam=null;return false;}
- const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=r.width*dpr|0,h=r.height*dpr|0;
- if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}if(gc.width!==w||gc.height!==h){gc.width=w;gc.height=h;}
+ if(!bg||!floor3){gc.hidden=true;cam=null;return false;}
+ const useGl=!!(gl&&!gl.isContextLost());gc.hidden=!useGl;
+ const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=r.width*dpr|0,h=r.height*dpr|0;if(!w||!h)return true;
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}if(useGl&&(gc.width!==w||gc.height!==h)){gc.width=w;gc.height=h;}
  const P=tiltCam(w,h);cam={P,dpr};
- drawFloor(P,w,h);g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);
+ if(useGl){drawFloor(P,w,h);g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);}
+ else drawFloor2d(P,w,h);
  const t=TRACKS[trackNo],n=path.length,todo=[],add3=(d,fn)=>todo.push([d,fn]);
  /* shadows lie on the ground, under everything that stands */
  for(const c of cars){const z=deckLift(c),co=Math.cos(c.a),si=Math.sin(c.a);poly(P,[[-18,-12],[18,-12],[18,12],[-18,12]].map(([a,b])=>[c.x+co*a-si*b+3+(c.z||0)*.4,c.y+si*a+co*b+4+(c.z||0)*.6,z]),'rgba(0,0,0,.3)');}
