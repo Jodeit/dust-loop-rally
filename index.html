@@ -2890,12 +2890,19 @@ function saveTimes(){
 /* ---------- local multiplayer (PeerJS, needs a normal web host) ---------- */
 const PREFIX='dustloop-v12-';
 const PeerClass=()=>window.__Peer||window.Peer;
+/* how phones find each other: direct where the networks allow it, through a relay where they don't */
+let ice=[{urls:['stun:stun.cloudflare.com:3478','stun:stun.l.google.com:19302']}],relay=false,iceDone=false,iceWait;
+function iceReady(){
+ return iceWait||(iceWait=fetch('/api/ice',{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json()).then(d=>{if(d.iceServers?.length){ice=d.iceServers;relay=true;}}).catch(()=>{}).then(()=>{iceDone=true;}));
+}
+const peerOptions=()=>({config:{iceServers:ice,sdpSemantics:'unified-plan'}});
 function netError(msg){teardown();phase='menu';cars=[];screen(`<div class="col"><p>${msg}</p><button class="main" data-a="home">Practice on your own</button></div>`);}
 function host(){
+ if(!iceDone){iceReady().then(()=>{if(mode==='host'&&!peer)host();});return;}
  const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
  let p;
  const failed=()=>{if(peer===p&&!p.ready){netNote='No join code. Check your connection.';lobby();}};
- try{p=peer=new (PeerClass())(PREFIX+code);}catch(_){netNote='This browser cannot host friends.';return;}
+ try{p=peer=new (PeerClass())(PREFIX+code,peerOptions());}catch(_){netNote='This browser cannot host friends.';return;}
  p.code=code;setTimeout(failed,10000);
  p.on('open',()=>{p.ready=true;netNote='';if(peer===p)lobby();});
  p.on('error',failed);
@@ -2929,9 +2936,10 @@ function broadcast(force){
 function join(code){
  teardown();mode='guest';phase='lobby';cars=[];
  screen('<div class="col"><p>Joining the race…</p><button data-a="home">Cancel</button></div>');
- const p=peer=new (PeerClass())();let joined=false;
+ if(!iceDone){iceReady().then(()=>{if(mode==='guest'&&phase==='lobby'&&!peer&&location.hash==='#join-'+code)join(code);});return;}
+ const p=peer=new (PeerClass())(undefined,peerOptions());let joined=false;
  const fail=m=>{if(peer===p)netError(m);};
- setTimeout(()=>{if(!joined)fail('Could not connect. Put both phones on the same Wi-Fi and scan again.')},12000);
+ setTimeout(()=>{if(!joined)fail(relay?'Could not connect. Check your signal and scan again.':'Could not connect. These two networks would not link up. Try the same Wi-Fi, then scan again.')},15000);
  p.on('error',()=>fail('That race was not found. Ask the host for a new code.'));
  p.on('open',()=>{const c=hostConn=p.connect(PREFIX+code,{reliable:false,serialization:'json'});
   c.on('open',()=>{joined=true;});
