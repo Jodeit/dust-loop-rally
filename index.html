@@ -2588,12 +2588,30 @@ function effects(dt){
  }
  for(const p of parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.size=Math.max(.5,p.size+p.grow*dt);}
  parts=parts.filter(p=>p.life>0);shake=Math.max(0,shake-dt*24);
- engine(mine&&(racing||phase==='count')?Math.hypot(fxState[mine.i]?.vx||0,fxState[mine.i]?.vy||0):-1);
+ engine(mine&&(racing||phase==='count')?Math.hypot(fxState[mine.i]?.vx||0,fxState[mine.i]?.vy||0):-1,phase==='count');
 }
 /* sound: all synthesised */
-let ac,eng,engGain,muted=false;
-function audioOn(){try{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();eng=ac.createOscillator();eng.type='sawtooth';const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=520;engGain=ac.createGain();engGain.gain.value=0;eng.connect(f).connect(engGain).connect(ac.destination);eng.start();}if(ac.state!=='running')ac.resume();}catch(_){}}
-function engine(speed){if(!ac)return;engGain.gain.setTargetAtTime(muted||speed<0?0:.045,ac.currentTime,.08);eng.frequency.setTargetAtTime(48+Math.max(0,speed)*.55,ac.currentTime,.06);}
+let ac,eng,engSub,engFilt,engGain,muted=false;
+function audioOn(){try{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();
+ eng=ac.createOscillator();eng.type='triangle';
+ engSub=ac.createOscillator();engSub.type='sine';
+ const subG=ac.createGain();subG.gain.value=.55;
+ engFilt=ac.createBiquadFilter();engFilt.type='lowpass';engFilt.frequency.value=220;engFilt.Q.value=.8;
+ engGain=ac.createGain();engGain.gain.value=0;
+ eng.connect(engFilt);engSub.connect(subG).connect(engFilt);engFilt.connect(engGain).connect(ac.destination);
+ eng.start();engSub.start();}if(ac.state!=='running')ac.resume();}catch(_){}}
+function engine(speed,counting){if(!ac)return;const t=ac.currentTime;
+ if(muted||speed<0||(!counting&&speed<10)){engGain.gain.setTargetAtTime(0,t,.1);return;}
+ /* gentle 3-gear pitch curve so it purrs instead of droning like a siren */
+ const sp=Math.min(340,Math.max(0,speed));
+ const rpm=sp<110?sp/110:sp<195?.38+(sp-110)/85*.62:.48+(sp-195)/145*.52;
+ const hz=52+rpm*68;
+ const vol=counting?.009:(.012+Math.min(1,sp/220)*.016);
+ engGain.gain.setTargetAtTime(vol,t,.1);
+ eng.frequency.setTargetAtTime(hz,t,.07);
+ engSub.frequency.setTargetAtTime(hz*.5,t,.07);
+ engFilt.frequency.setTargetAtTime(160+rpm*180,t,.08);
+}
 function tone(f,to,dur,type,vol){if(!ac||muted)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(to,n+dur);g.gain.setValueAtTime(vol,n);g.gain.exponentialRampToValueAtTime(.001,n+dur);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+dur);}
 const beep=(f,d)=>tone(f,f,d,'square',.07),thud=()=>tone(130,40,.14,'triangle',.25),whoosh=()=>tone(180,900,.35,'sawtooth',.06);
 function goFull(){const d=document.documentElement;if(!matchMedia('(pointer:coarse)').matches||document.fullscreenElement)return;
@@ -2653,7 +2671,7 @@ function step(dt){
  const practice=phase==='practice';if(phase!=='race'&&!practice)return;
  simTick++;clock+=dt;
  for(const c of cars)stepCar(c,dt,practice,false);
- for(const m of drivers())if(m!==me&&m.inTick&&m.ack<m.inTick+8)m.ack++;
+ for(const m of drivers())if(m!==me&&m.inTick){m.ack=m.inTick+Math.min(m.sinceAck||0,1);m.sinceAck=(m.sinceAck||0)+1;}
  /* each car is solid from nose to tail: two circles along its length, about the size it is drawn */
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j];
   if(Math.abs(a.x-b.x)>40||Math.abs(a.y-b.y)>40||Math.abs(a.z+deckLift(a)-b.z-deckLift(b))>=12)continue;
@@ -2777,7 +2795,8 @@ function sendInput(force){
  const driving=(phase==='race'||phase==='practice')&&myIndex>=0;
  if(driving&&(m&16)&&!(lastSentM&16))nitroHold=3;
  const sm=m|(driving&&nitroHold>0?16:0);
- const due=force||sm!==lastSentM||(x===0&&lastSentX!==0)||(x!==lastSentX&&now-lastSentAt>=16)||(driving&&inTick-lastSentTick>=2)||now-lastSentAt>200;
+ const active=!!(sm||x!==0);
+ const due=force||sm!==lastSentM||(x===0&&lastSentX!==0)||(x!==lastSentX&&now-lastSentAt>=16)||(driving&&inTick-lastSentTick>=(active?1:2))||now-lastSentAt>200;
  if(due){sendFast(hostConn,{t:'i',q:++inPktSeq,k:inTick,m:sm,x});lastSentM=sm;lastSentX=x;lastSentTick=inTick;lastSentAt=now;}
 }
 
@@ -2835,7 +2854,7 @@ function startRace(m){
  if(m==='duo')teardown();
  mode=m;buildTrack(raceTrack);finishOrder=[];held[0]=held[1]=0;
  seats=seats.filter(c=>c.open!==false);fill();roster=seats.slice();
- for(const m of roster)if(m!==me&&m.ack>(m.inTick||0))m.ack=m.inTick||0;
+ for(const m of roster)if(m!==me){m.sinceAck=0;m.ack=m.inTick||0;}
  const humans=m==='duo'?2:roster.length;myIndex=m==='duo'?0:roster.indexOf(me);
  /* the computer cars start at the front; people have to come through from behind */
  cars=[0,1,2,3].map(i=>makeCar(i,i>=humans,(i+4-humans)%4));
@@ -2930,18 +2949,24 @@ const peerOptions=()=>({config:{iceServers:ice,sdpSemantics:'unified-plan'}});
 function netError(msg){teardown();phase='menu';cars=[];screen(`<div class="col"><p>${msg}</p><button class="main" data-a="home">Practice on your own</button></div>`);}
 const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100,r3=v=>Math.round(v*1000)/1000;
 const angDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-/* pre-negotiated unreliable channel for live state & inputs: no retransmit stalls or bufferbloat */
+/* pre-negotiated unreliable channel for live state & inputs: verified with a ping/ack before switching traffic */
 function attachFast(conn,onMsg){
  const pc=conn&&conn.peerConnection;if(!pc||typeof pc.createDataChannel!=='function')return;
  try{
   const dc=pc.createDataChannel('fast',{negotiated:true,id:10,ordered:false,maxRetransmits:0});
-  dc.onmessage=e=>{try{onMsg(JSON.parse(e.data));}catch(_){}};
-  dc.onerror=()=>{};conn._fast=dc;
+  const ping=()=>{try{if(dc.readyState==='open')dc.send('{"t":"fp"}');}catch(_){}};
+  dc.onopen=ping;
+  dc.onmessage=e=>{try{const d=JSON.parse(e.data);
+   if(d.t==='fp'){conn._fastOk=true;try{dc.send('{"t":"fa"}');}catch(_){}return;}
+   if(d.t==='fa'){conn._fastOk=true;return;}
+   conn._fastOk=true;onMsg(d);}catch(_){}};
+  dc.onerror=()=>{conn._fastOk=false;};dc.onclose=()=>{conn._fastOk=false;};
+  conn._fast=dc;if(dc.readyState==='open')ping();
  }catch(_){}
 }
 function sendFast(conn,obj){
  const dc=conn._fast;
- if(dc&&dc.readyState==='open'){if(dc.bufferedAmount>4096)return;try{dc.send(JSON.stringify(obj));return;}catch(_){}}
+ if(conn._fastOk&&dc&&dc.readyState==='open'){if(dc.bufferedAmount>4096)return;try{dc.send(JSON.stringify(obj));return;}catch(_){}}
  if(conn.open){if(conn.dataChannel&&conn.dataChannel.bufferedAmount>8192)return;conn.send(obj);}
 }
 function host(){
@@ -2961,7 +2986,7 @@ function host(){
    if(d.t!=='i')return;
    if(d.n!==undefined){const n=clean(d.n);if(n!==(c.name||'')){c.name=n;refresh();}}
    if(d.q&&d.q<=(c.lastPkt||0))return;if(d.q)c.lastPkt=d.q;
-   if(d.k>(c.inTick||0)){c.inTick=d.k;if(!c.ack||d.k-1>c.ack)c.ack=d.k-1;}
+   if(d.k>(c.inTick||0)){c.inTick=d.k;c.sinceAck=0;}
    const i=drivers().indexOf(c);if(cars[i]&&!cars[i].cpu){cars[i].input=d.m&31;cars[i].steer=Math.max(-1,Math.min(1,+d.x||0));}};
   c.on('open',()=>{
    if(peer!==p)return;
@@ -2984,7 +3009,8 @@ function host(){
 function broadcast(force){
  const list=mode==='host'?guests():[];if(!list.length)return;
  const needMeta=!!force||metaDirty;
- if(!needMeta){if(phase==='done'||phase==='menu'||simTick-lastCastTick<2)return;}
+ const stride=list.length>3?2:1;
+ if(!needMeta){if(phase==='done'||phase==='menu'||simTick-lastCastTick<stride)return;}
  lastCastTick=simTick;stateSeq++;
  const carRows=cars.map(c=>[r1(c.x),r1(c.y),r3(c.a),r1(c.vx),r1(c.vy),r1(c.z),r1(c.vz),c.nitro,r2(Math.max(0,c.boost)),c.prog,c.idx,c.hits||0]);
  const drv=drivers(),cl=r2(clock),cn=phase==='count'?r2(count):0;
@@ -2999,8 +3025,8 @@ function broadcast(force){
   list.forEach(c=>{if(c.open){const y=drv.indexOf(c);sendFast(c,{...s,y,ak:c.ack||0,ex:exOf(y)});}});
  }
 }
-let lastStateSeq=0,lastMetaSeq=0,snaps=[],remTime=null,netJitter=.015,lastSnapHostT=0,lastSnapRecvT=0;
-function resetSnaps(){snaps=[];remTime=null;lastSnapHostT=lastSnapRecvT=0;}
+let lastStateSeq=0,lastMetaSeq=0,snaps=[],remTime=null,hostClockOff=null,netJitter=.015,lastSnapHostT=0,lastSnapRecvT=0;
+function resetSnaps(){snaps=[];remTime=null;hostClockOff=null;lastSnapHostT=lastSnapRecvT=0;}
 function resetPred(){pendingIn=[];pred=null;visErr={x:0,y:0,a:0,z:0};gAcc=0;}
 function initPred(c){pred={i:c.i,cpu:false,x:c.x,y:c.y,a:c.a,vx:c.vx||0,vy:c.vy||0,idx:c.idx||0,prog:c.prog||0,nitro:c.nitro??3,draft:c.draft||0,boost:c.boost||0,z:c.z||0,vz:c.vz||0,oil:c.oil||0,prev:!!c.prev,input:0,steer:0,done:c.done||0,_px:c.x,_py:c.y,_pa:c.a,_pz:c.z||0};}
 function join(code){
@@ -3032,16 +3058,19 @@ function applyCars(d,was,oldLen,oldMine){
  if(was!==phase||Math.abs(clock-d.cl)>.2)clock=d.cl;else clock+=(d.cl-clock)*.35;
  if(phase==='count'){if(was!==phase||Math.abs(count-d.cn)>.12)count=d.cn;else count+=(d.cn-count)*.35;}else count=d.cn||0;
  const nowS=performance.now()/1000,snapT=typeof d.tk==='number'?d.tk/60:nowS;
+ const off=snapT-nowS;
+ if(hostClockOff===null||Math.abs(off-hostClockOff)>.5)hostClockOff=off;
+ else hostClockOff+=(off-hostClockOff)*(off>hostClockOff?.25:.02);
  if(lastSnapRecvT>0){
   const dh=snapT-lastSnapHostT,dr=nowS-lastSnapRecvT;
-  if(dh>0&&dh<.5&&dr>0&&dr<.5){const j=Math.min(.15,Math.abs(dr-dh));netJitter+=(j-netJitter)*(j>netJitter?.25:.03);}
+  if(dh>0&&dh<.5&&dr>0&&dr<.5){const j=Math.min(.15,Math.abs(dr-dh));netJitter+=(j-netJitter)*(j>netJitter?.25:.02);}
  }
  lastSnapHostT=snapT;lastSnapRecvT=nowS;
  if(!snaps.length||snapT>snaps[snaps.length-1].t){
   snaps.push({t:snapT,recv:nowS,c:d.c});
-  if(snaps.length>20)snaps.shift();
+  if(snaps.length>30)snaps.shift();
  }else if(snaps.length){snaps[snaps.length-1]={t:snapT,recv:nowS,c:d.c};}
- if(remTime===null)remTime=snapT-Math.max(.055,Math.min(.14,.05+netJitter*2.2));
+ if(remTime===null)remTime=nowS+hostClockOff-Math.max(.085,Math.min(.18,.075+netJitter*2.5));
  cars.length=d.c.length;
  for(let i=0;i<d.c.length;i++){
   const v=d.c[i];let c=cars[i];
@@ -3057,13 +3086,14 @@ function applyCars(d,was,oldLen,oldMine){
    }else{
     const px=c.x,py=c.y,pa=c.a,pz=c.z;
     pred.x=v[0];pred.y=v[1];pred.a=v[2];pred.vx=v[3];pred.vy=v[4];pred.z=v[5];pred.vz=v[6];pred.nitro=v[7];pred.boost=v[8];pred.prog=v[9];pred.idx=v[10];pred.done=c.done;
-    pred._px=pred.x;pred._py=pred.y;pred._pa=pred.a;pred._pz=pred.z;
+    /* keep continuous previous-tick pose even when pendingIn is empty (low-RTT LAN) */
+    pred._px=pred.x-pred.vx/60;pred._py=pred.y-pred.vy/60;pred._pa=pred.a;pred._pz=Math.max(0,pred.z-pred.vz/60);
     if(d.ex){pred.oil=d.ex[0];pred.draft=d.ex[1];pred.prev=!!d.ex[2];}
     for(const e of pendingIn){pred._px=pred.x;pred._py=pred.y;pred._pa=pred.a;pred._pz=pred.z;pred.input=e.m;pred.steer=e.x;stepCar(pred,1/60,phase==='practice',true);}
     const al=Math.max(0,Math.min(1,gAcc*60));
     const nx=pred._px+(pred.x-pred._px)*al,ny=pred._py+(pred.y-pred._py)*al,na=pred._pa+angDiff(pred.a,pred._pa)*al,nz=Math.max(0,pred._pz+(pred.z-pred._pz)*al);
     const ex=px-nx,ey=py-ny,ea=angDiff(pa,na),ez=pz-nz;
-    if(Math.hypot(ex,ey)>90)visErr={x:0,y:0,a:0,z:0};else visErr={x:ex,y:ey,a:ea,z:ez};
+    if(Math.hypot(ex,ey)>150)visErr={x:0,y:0,a:0,z:0};else visErr={x:ex,y:ey,a:ea,z:ez};
     c.x=nx+visErr.x;c.y=ny+visErr.y;c.a=na+visErr.a;c.z=Math.max(0,nz+visErr.z);
     c.vx=pred.vx;c.vy=pred.vy;c.vz=pred.vz;c.nitro=pred.nitro;c.boost=pred.boost;c.prog=pred.prog;c.idx=pred.idx;c.hits=v[11];
    }
@@ -3075,41 +3105,47 @@ function applyCars(d,was,oldLen,oldMine){
 }
 /* evaluate remote cars at smooth render time using C1-continuous Cubic Hermite interpolation */
 function interpRemotes(now,dt,my){
- if(!snaps.length||!(phase==='race'||phase==='practice'))return;
- const delay=Math.max(.055,Math.min(.14,.05+netJitter*2.2));
- const latest=snaps[snaps.length-1];
- const estHostNow=latest.t+Math.min(.25,Math.max(0,performance.now()/1000-latest.recv));
- const target=estHostNow-delay;
- if(remTime===null||Math.abs(target-remTime)>.35)remTime=target;
- else remTime+=dt*Math.max(.85,Math.min(1.15,1+(target-remTime)*2.5));
+ if(!snaps.length||hostClockOff===null||!(phase==='race'||phase==='practice'))return;
+ const delay=Math.max(.085,Math.min(.18,.075+netJitter*2.5));
+ const target=performance.now()/1000+hostClockOff-delay;
+ if(remTime===null||Math.abs(target-remTime)>.4)remTime=target;
+ else remTime+=dt*Math.max(.9,Math.min(1.1,1+(target-remTime)*2));
  let k=0;while(k+1<snaps.length&&snaps[k+1].t<=remTime)k++;
- if(k>2){snaps.splice(0,k-1);k=1;}
+ if(k>3){snaps.splice(0,k-1);k=1;}
  const A=snaps[k],B=snaps[k+1];
+ const blend=1-Math.exp(-16*dt);
  for(let i=0;i<cars.length;i++){
   const c=cars[i];if(!c||(c===my&&pred))continue;
   const va=A&&A.c[i],vb=B&&B.c[i];if(!va)continue;
+  let tx,ty,ta,tz;
   if(vb){
    const span=B.t-A.t;
-   if(span<=1e-4||Math.hypot(vb[0]-va[0],vb[1]-va[1])>120){
-    c.x=vb[0];c.y=vb[1];c.a=vb[2];c.vx=vb[3];c.vy=vb[4];c.z=vb[5];c.vz=vb[6];
-    c.nitro=vb[7];c.boost=vb[8];c.prog=vb[9];c.idx=vb[10];c.hits=vb[11];
+   if(span<=1e-4||Math.hypot(vb[0]-va[0],vb[1]-va[1])>140){
+    tx=vb[0];ty=vb[1];ta=vb[2];tz=vb[5];
+    c.vx=vb[3];c.vy=vb[4];c.vz=vb[6];c.nitro=vb[7];c.boost=vb[8];c.prog=vb[9];c.idx=vb[10];c.hits=vb[11];
    }else{
     const u=Math.max(0,Math.min(1,(remTime-A.t)/span)),u2=u*u,u3=u2*u;
     const h00=2*u3-3*u2+1,h10=u3-2*u2+u,h01=-2*u3+3*u2,h11=u3-u2;
-    c.x=h00*va[0]+h10*span*va[3]+h01*vb[0]+h11*span*vb[3];
-    c.y=h00*va[1]+h10*span*va[4]+h01*vb[1]+h11*span*vb[4];
-    c.a=va[2]+angDiff(vb[2],va[2])*u;
-    c.z=Math.max(0,h00*va[5]+h10*span*va[6]+h01*vb[5]+h11*span*vb[6]);
+    tx=h00*va[0]+h10*span*va[3]+h01*vb[0]+h11*span*vb[3];
+    ty=h00*va[1]+h10*span*va[4]+h01*vb[1]+h11*span*vb[4];
+    ta=va[2]+angDiff(vb[2],va[2])*u;
+    tz=Math.max(0,h00*va[5]+h10*span*va[6]+h01*vb[5]+h11*span*vb[6]);
     c.vx=va[3]+(vb[3]-va[3])*u;c.vy=va[4]+(vb[4]-va[4])*u;c.vz=va[6]+(vb[6]-va[6])*u;
     c.nitro=vb[7];c.boost=va[8]+(vb[8]-va[8])*u;c.prog=va[9]+(vb[9]-va[9])*u;c.idx=u<.5?va[10]:vb[10];c.hits=vb[11];
    }
   }else{
-   const ex=Math.max(0,Math.min(.12,remTime-A.t));
-   c.x=va[0]+va[3]*ex;c.y=va[1]+va[4]*ex;c.a=va[2];
-   c.z=Math.max(0,va[5]+va[6]*ex-150*ex*ex);
+   /* damped extrapolation if buffer ever runs dry, so cars never fly off into walls */
+   const ex=Math.max(0,Math.min(.12,remTime-A.t)),ef=(1-Math.exp(-5*ex))/5;
+   tx=va[0]+va[3]*ef;ty=va[1]+va[4]*ef;ta=va[2];
+   tz=Math.max(0,va[5]+va[6]*ex-150*ex*ex);
    c.vx=va[3];c.vy=va[4];c.vz=va[6];
    c.nitro=va[7];c.boost=va[8];c.prog=va[9];c.idx=va[10];c.hits=va[11];
   }
+  /* smooth recovery if a stall caused divergence; exact tracking during normal Hermite playback */
+  const gap=Math.hypot(tx-c.x,ty-c.y);
+  if(gap>120){c.x=tx;c.y=ty;c.a=ta;c.z=tz;}
+  else if(gap>4){c.x+=(tx-c.x)*blend;c.y+=(ty-c.y)*blend;c.a+=angDiff(ta,c.a)*blend;c.z+=(tz-c.z)*blend;}
+  else{c.x=tx;c.y=ty;c.a=ta;c.z=tz;}
  }
 }
 function applyState(d){
@@ -3325,7 +3361,7 @@ function frame(now){
     stepCar(pred,1/60,phase==='practice',true);
     pendingIn.push({t:inTick,m:sm,x});if(pendingIn.length>24)pendingIn.shift();
    }
-   const dec=Math.exp(-10*dt),deca=Math.exp(-12*dt);
+   const dec=Math.exp(-8*dt),deca=Math.exp(-10*dt);
    visErr.x*=dec;visErr.y*=dec;visErr.a*=deca;visErr.z*=deca;
    if(Math.hypot(visErr.x,visErr.y)<.05&&Math.abs(visErr.a)<.002&&Math.abs(visErr.z)<.05)visErr.x=visErr.y=visErr.a=visErr.z=0;
    const al=Math.max(0,Math.min(1,gAcc*60));
