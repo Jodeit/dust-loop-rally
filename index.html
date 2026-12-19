@@ -2629,7 +2629,7 @@ function goFull(){const d=document.documentElement;if(!matchMedia('(pointer:coar
 function screen_lock(){try{window.screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}
 function makeCar(i,cpu,slot=i){
  const n=path.length,row=(slot/2|0),k=(n-6-row*5)%n,a=path[k],b=path[(k+1)%n],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),side=(slot%2?1:-1)*20;
- return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,nitro:3,draft:0,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,skill:.9+i*.025};
+ return{i,cpu,x:a[0]-Math.sin(ang)*side,y:a[1]+Math.cos(ang)*side,a:ang,vx:0,vy:0,idx:k,prog:k-n,maxProg:k-n,nitro:3,draft:0,boost:0,lap:0,lapStart:0,best:0,last:0,laps:[],z:0,vz:0,oil:0,prev:false,input:0,done:0,dnf:false,idle:0,skill:.9+i*.025};
 }
 /* input bits: 1 left, 2 right, 4 gas, 8 brake, 16 nitro */
 function cpuInput(c){
@@ -2639,12 +2639,14 @@ function cpuInput(c){
  if(Math.abs(e)<.1&&Math.random()<.006)m|=16;
  return m;
 }
-let simTick=0,metaDirty=false,stateSeq=0,metaSeq=0,lastCastTick=-2;
+let simTick=0,metaDirty=false,stateSeq=0,metaSeq=0,lastCastTick=-2,firstHumanDone=0,dnfLeft=0;
+const IDLE_DNF=10,IDLE_GRACE=5,FIN_LIMIT=25;
 function stepCar(c,dt,practice,pred){
  const t=TRACKS[trackNo],n=path.length;
  if(practice)c.nitro=3;
  c.draft=Math.max(0,Math.min(1,(c.draft||0)+(towing(c)?dt*1.6:-dt*1.5)));const tow=Math.max(0,Math.min(1,(c.draft-.35)*2.5));
- const m=c.done?0:c.cpu?cpuInput(c):c.input;
+ const stopped=!!(c.done||c.dnf);
+ const m=stopped?0:c.cpu?cpuInput(c):c.input;
  const nit=!!(m&16);if(nit&&!c.prev&&c.nitro>0&&c.boost<=0){c.nitro--;c.boost=1.1;}c.prev=nit;c.boost-=dt;
  let f=c.vx*Math.cos(c.a)+c.vy*Math.sin(c.a),s=-c.vx*Math.sin(c.a)+c.vy*Math.cos(c.a);
  const top=(c.boost>0?340:235)*(c.cpu?c.skill:1)+(c.boost>0?0:42*tow);
@@ -2657,7 +2659,7 @@ function stepCar(c,dt,practice,pred){
  c.oil-=dt;if(!air&&c.oil<=0&&Math.abs(f)>70&&slicks.some(o=>(o.x-c.x)**2+(o.y-c.y)**2<22*22))c.oil=1.6;
  const oiled=c.oil>.8&&!air;
  if(!air)s*=Math.exp(-(oiled?.5:t.grip)*dt);
- const steer=(!c.done&&!c.cpu&&c.steer)||((m&2?1:0)-(m&1?1:0));
+ const steer=(!stopped&&!c.cpu&&c.steer)||((m&2?1:0)-(m&1?1:0));
  const turn=steer*3.6*(air?.3:1)*Math.min(1,Math.abs(f)/70)*(f<0?-1:1);
  c.a+=turn*dt;
  c.vx=Math.cos(c.a)*f-Math.sin(c.a)*s;c.vy=Math.sin(c.a)*f+Math.cos(c.a)*s;
@@ -2672,8 +2674,8 @@ function stepCar(c,dt,practice,pred){
  const p=path[best],d=Math.sqrt(bd),lim=t.w/2-12;
  if(d>lim){const nx=(c.x-p[0])/d,ny=(c.y-p[1])/d;c.x=p[0]+nx*lim;c.y=p[1]+ny*lim;const out=c.vx*nx+c.vy*ny;if(out>60&&!pred)c.hits=(c.hits||0)+1;if(out>0){c.vx-=nx*out*1.3;c.vy-=ny*out*1.3;}c.vx*=.97;c.vy*=.97;}
  if(!pred){
-  if(!c.done&&Math.floor(c.prog/n)>c.lap){c.lap++;c.last=clock-c.lapStart;c.lapStart=clock;if(!c.best||c.last<c.best)c.best=c.last;if(!practice)c.laps.push(c.last);metaDirty=true;}
-  if(!practice&&!c.done&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);metaDirty=true;}
+  if(!stopped&&Math.floor(c.prog/n)>c.lap){c.lap++;c.last=clock-c.lapStart;c.lapStart=clock;if(!c.best||c.last<c.best)c.best=c.last;if(!practice)c.laps.push(c.last);metaDirty=true;}
+  if(!practice&&!stopped&&c.prog>=n*LAPS){c.done=clock;finishOrder.push(c.i);metaDirty=true;}
  }
 }
 function step(dt){
@@ -2691,7 +2693,29 @@ function step(dt){
    const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rel<-40){a.hits=(a.hits||0)+1;b.hits=(b.hits||0)+1;}
    if(rel<0){a.vx+=nx*rel*.7;a.vy+=ny*rel*.7;b.vx-=nx*rel*.7;b.vy-=ny*rel*.7;}}}
  const humans=cars.filter(c=>!c.cpu);
- if(!practice&&humans.length&&humans.every(c=>c.done)){phase='done';saveTimes();scoreSeries();fill();showResults();broadcast(true);}
+ if(!practice&&humans.length){
+  for(const c of humans){
+   if(c.done||c.dnf)continue;
+   const gained=c.prog>(c.maxProg??-1e9);if(gained)c.maxProg=c.prog;
+   if((c.input||c.steer)&&(gained||Math.hypot(c.vx,c.vy)>25))c.idle=0;
+   else c.idle=(c.idle||0)+dt;
+  }
+  dnfLeft=0;
+  if(humans.length>1&&humans.some(c=>c.done)){
+   if(!firstHumanDone)firstHumanDone=clock;
+   const sinceFin=clock-firstHumanDone,capLeft=FIN_LIMIT-sinceFin;
+   let soonest=1e9;
+   for(const c of humans){
+    if(c.done||c.dnf)continue;
+    const idleRem=c.idle>=3?Math.max(IDLE_DNF-c.idle,IDLE_GRACE-sinceFin):1e9;
+    const rem=Math.min(idleRem,capLeft);
+    if(rem<=0){c.dnf=true;c.input=0;c.steer=0;metaDirty=true;}
+    else if(rem<soonest)soonest=rem;
+   }
+   if(soonest<=10)dnfLeft=soonest;
+  }
+  if(humans.every(c=>c.done||c.dnf)){dnfLeft=0;phase='done';saveTimes();scoreSeries();fill();showResults();broadcast(true);}
+ }
 }
 function draw(){
  if(draw3())return;
@@ -2726,7 +2750,7 @@ function draw(){
 }
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const lapOf=c=>Math.min(LAPS,Math.max(1,Math.floor(c.prog/path.length)+1));
-function place(c){const order=[...cars].sort((a,b)=>{const x=finishOrder.indexOf(a.i),y=finishOrder.indexOf(b.i);if(x>=0||y>=0)return(x<0?99:x)-(y<0?99:y);return b.prog-a.prog;});return order.indexOf(c)+1;}
+function place(c){const order=[...cars].sort((a,b)=>{const x=finishOrder.indexOf(a.i),y=finishOrder.indexOf(b.i);if(x>=0||y>=0)return(x<0?99:x)-(y<0?99:y);if(!!a.dnf!==!!b.dnf)return a.dnf?1:-1;return b.prog-a.prog;});return order.indexOf(c)+1;}
 let hudText='';
 const roundTag=()=>{const z=mode==='guest'?guestSer:series;return z&&!z.done?`R${z.r+1}/4 · `:'';};
 function updateHud(){
@@ -2735,8 +2759,9 @@ function updateHud(){
   html=`<span style="color:${COLORS[myIndex]||'#fff'}">${myIndex<0?'WATCHING':'PRACTICE'}</span><span class="sp"></span><button data-snd>${muted?'Sound off':'Sound on'}</button>`;
  }else if(phase==='race'||phase==='count'){
   const shown=mode==='duo'?cars.slice(0,2):[cars[myIndex]].filter(Boolean);
-  const tag=c=>`<span style="color:${COLORS[c.i]}">${mode==='duo'?'P'+(c.i+1)+'  ':''}${['1ST','2ND','3RD','4TH'][place(c)-1]}  LAP ${lapOf(c)}/${LAPS}  NOS ${'▮'.repeat(c.nitro)||'0'}${fxState[c.i]?.tow>.45?'  DRAFT':''}</span>`;
-  html=(shown[0]?tag(shown[0]):'<span>WATCHING</span>')+`<span class="sp"></span><span>${roundTag()}${clock.toFixed(1)}</span><button data-snd>${muted?'Sound off':'Sound on'}</button><button data-quit>Quit</button><span class="sp"></span>`+(shown[1]?tag(shown[1]):'');
+  const tag=c=>`<span style="color:${COLORS[c.i]}">${mode==='duo'?'P'+(c.i+1)+'  ':''}${c.dnf?'DNF':`${['1ST','2ND','3RD','4TH'][place(c)-1]}  LAP ${lapOf(c)}/${LAPS}  NOS ${'▮'.repeat(c.nitro)||'0'}${fxState[c.i]?.tow>.45?'  DRAFT':''}`}</span>`;
+  const dnfTag=phase==='race'&&dnfLeft>0?`<span style="color:#ffcb2f">DNF ${Math.ceil(dnfLeft)}s</span>`:'';
+  html=(shown[0]?tag(shown[0]):'<span>WATCHING</span>')+`<span class="sp"></span><span>${roundTag()}${clock.toFixed(1)}</span>${dnfTag}<button data-snd>${muted?'Sound off':'Sound on'}</button><button data-quit>Quit</button><span class="sp"></span>`+(shown[1]?tag(shown[1]):'');
  }
  if(html!==hudText){hud.innerHTML=html;hudText=html;}
 }
@@ -2746,7 +2771,7 @@ let boardText='';
 function updateBoard(){
  const el=$('board'),show=SHOW_BOARD&&(phase==='race'||phase==='practice')&&cars.length;el.hidden=!show;if(!show)return;
  const racing=phase==='race',list=[...cars];if(racing)list.sort((a,b)=>place(a)-place(b));else list.sort((a,b)=>(a.best||1e9)-(b.best||1e9));
- const html=`<table><tr><th></th><th></th><th>${racing?'LAP':''}</th><th>TIME</th><th>LAST</th><th>BEST</th></tr>`+list.map((c,i)=>`<tr><td>${i+1}</td><td class="who" style="color:${COLORS[c.i]}">${nameOf(c.i)}</td><td>${racing?(c.done?'FIN':lapOf(c)+'/'+LAPS):''}</td><td>${c.done?fmt(c.done):Math.max(0,clock-c.lapStart).toFixed(1)}</td><td>${fmt(c.last)}</td><td>${fmt(c.best)}</td></tr>`).join('')+'</table>';
+ const html=`<table><tr><th></th><th></th><th>${racing?'LAP':''}</th><th>TIME</th><th>LAST</th><th>BEST</th></tr>`+list.map((c,i)=>`<tr><td>${i+1}</td><td class="who" style="color:${COLORS[c.i]}">${nameOf(c.i)}</td><td>${racing?(c.dnf?'DNF':c.done?'FIN':lapOf(c)+'/'+LAPS):''}</td><td>${c.dnf?'DNF':c.done?fmt(c.done):Math.max(0,clock-c.lapStart).toFixed(1)}</td><td>${fmt(c.last)}</td><td>${fmt(c.best)}</td></tr>`).join('')+'</table>';
  if(html!==boardText){el.innerHTML=html;boardText=html;}
 }
 hud.addEventListener('pointerdown',e=>{if(e.target.closest('[data-quit]'))home();else if(e.target.closest('[data-snd]')){muted=!muted;audioOn();}});
@@ -2823,7 +2848,7 @@ function home(){
  if(mode==='guest'){teardown();try{history.replaceState(null,'',location.pathname)}catch(_){}}
  mode='host';series=null;finishOrder=[];seats=seats.filter(c=>c.open!==false);fill();myIndex=seats.indexOf(me);held[0]=stickX[0]=0;
  $('p2pad').hidden=true;buildPad($('p1pad'),0,COLORS[0],'one');
- phase='practice';clock=0;buildTrack(raceTrack);resetFx();cars=[];syncPractice();
+ phase='practice';clock=0;firstHumanDone=0;dnfLeft=0;buildTrack(raceTrack);resetFx();cars=[];syncPractice();
  if(!peer&&!sandboxed)host();
  lobby();broadcast(true);
 }
@@ -2868,7 +2893,7 @@ function startRace(m){
  /* the computer cars start at the front; people have to come through from behind */
  cars=[0,1,2,3].map(i=>makeCar(i,i>=humans,(i+4-humans)%4));
  buildPad($('p1pad'),0,COLORS[0],m==='duo'?'l':'one');if(m==='duo')buildPad($('p2pad'),1,COLORS[1],'r');
- $('p2pad').hidden=m!=='duo';resetFx();phase='count';count=3;menu.hidden=true;broadcast(true);
+ $('p2pad').hidden=m!=='duo';resetFx();phase='count';count=3;firstHumanDone=0;dnfLeft=0;menu.hidden=true;broadcast(true);
 }
 /* a championship: four tracks in a row, points by finishing place. People keep their points if they swap cars. */
 const POINTS=[10,7,5,3],ROUNDS=4;
@@ -2878,7 +2903,7 @@ function scoreSeries(){
  if(!series||series.done)return;
  for(const row of series.rows.values())row.gain=0;
  series.last=[...cars].map(c=>{const who=c.cpu&&!roster[c.i]?null:roster[c.i]||null,key=who||'cpu'+c.i;
-  const row=series.rows.get(key)||{who,pts:0,gain:0};row.color=c.i;row.gain=POINTS[place(c)-1];row.pts+=row.gain;series.rows.set(key,row);return row;});
+  const row=series.rows.get(key)||{who,pts:0,gain:0};row.color=c.i;row.gain=c.dnf?0:POINTS[place(c)-1];row.pts+=row.gain;series.rows.set(key,row);return row;});
  if(++series.r>=ROUNDS)series.done=true;else raceTrack=series.tracks[series.r];
 }
 /* what every phone shows: people, plus the computer cars still in it, best first */
@@ -2894,7 +2919,7 @@ function seriesTable(z){
 function renderResults(){
  if(viewing)return;
  const order=[...cars].sort((a,b)=>place(a)-place(b)),mine=mode==='duo'?-1:myIndex;
- const rows=order.map((c,i)=>`<tr style="color:${COLORS[c.i]}"><td>${i+1}</td><td class="who">${nameOf(c.i)}${c.cpu?' (CPU)':c.i===mine?' (you)':''}</td>${[0,1,2].map(k=>`<td>${fmt(c.laps[k])}</td>`).join('')}<td>${c.done?fmt(c.done):'–'}</td></tr>`).join('');
+ const rows=order.map((c,i)=>`<tr style="color:${COLORS[c.i]}"><td>${i+1}</td><td class="who">${nameOf(c.i)}${c.cpu?' (CPU)':c.i===mine?' (you)':''}</td>${[0,1,2].map(k=>`<td>${fmt(c.laps[k])}</td>`).join('')}<td>${c.dnf?'DNF':c.done?fmt(c.done):'–'}</td></tr>`).join('');
  const z=standings();
  screen(`<div class="col wide"><h1>${z&&z.done&&z.rows[0]?z.rows[0][0]+' WINS':'FINISH'}</h1><table class="res"><tr><th></th><th class="who">Driver</th><th>Lap 1</th><th>Lap 2</th><th>Lap 3</th><th>Race</th></tr>${rows}</table></div><div class="col side"><div class="two"><button data-a="name">✎ ${myName||'Set your name'}</button>${recordsBtn()}</div>${z?seriesTable(z):''}${seatBits()}${mode==='guest'?`<p>${!guestSeated?'You\u2019re watching the next race':myIndex<0?'You\u2019re in the next race':'Waiting for the host'}</p><button data-a="home">Leave</button>`:z&&!z.done?`<button class="main" data-a="again">Next: ${z.next}</button><button data-a="home">End championship</button>`:z?`<button class="main" data-a="series">New championship</button><button data-a="home">Back to practice</button>`:`${trackCard(raceTrack)}<button class="main" data-a="again">Race again</button><button data-a="home">Back to practice</button>`}</div>`);
 }
@@ -3025,22 +3050,22 @@ function broadcast(force){
  if(!needMeta){if(phase==='done'||phase==='menu'||simTick-lastCastTick<2)return;}
  lastCastTick=simTick;stateSeq++;
  const carRows=cars.map(c=>[r1(c.x),r1(c.y),r3(c.a),r1(c.vx),r1(c.vy),r1(c.z),r1(c.vz),c.nitro,r2(Math.max(0,c.boost)),c.prog,c.idx,c.hits||0]);
- const drv=drivers(),cl=r2(clock),cn=phase==='count'?r2(count):0;
+ const drv=drivers(),cl=r2(clock),cn=phase==='count'?r2(count):0,dl=phase==='race'&&dnfLeft>0?Math.ceil(dnfLeft):0;
  const exOf=y=>{const mc=cars[y];return mc&&!mc.cpu?[r2(Math.max(0,mc.oil)),r2(mc.draft||0),mc.prev?1:0]:undefined;};
  if(needMeta){
   metaDirty=false;metaSeq++;
-  const m={t:'m',q:metaSeq,sq:stateSeq,tk:simTick,tr:trackNo,ph:phase,cl,cn,fin:finishOrder,names:[0,1,2,3].map(nameOf),watch:watchList(),ser:standings(),
-   info:cars.map(c=>[c.cpu?1:0,r2(c.done),c.lap,r2(c.lapStart),r2(c.best),r2(c.last),c.laps.map(r2)]),c:carRows};
+  const m={t:'m',q:metaSeq,sq:stateSeq,tk:simTick,tr:trackNo,ph:phase,cl,cn,dl,fin:finishOrder,names:[0,1,2,3].map(nameOf),watch:watchList(),ser:standings(),
+   info:cars.map(c=>[c.cpu?1:0,r2(c.done),c.lap,r2(c.lapStart),r2(c.best),r2(c.last),c.laps.map(r2),c.dnf?1:0]),c:carRows};
   list.forEach(c=>{if(c.open){const y=drv.indexOf(c);c.send({...m,y,se:seats.includes(c),ak:c.ack||0,ex:exOf(y)});}});
  }else{
-  const s={t:'s',q:stateSeq,tk:simTick,tr:trackNo,ph:phase,cl,cn,c:carRows};
+  const s={t:'s',q:stateSeq,tk:simTick,tr:trackNo,ph:phase,cl,cn,dl,c:carRows};
   list.forEach(c=>{if(c.open){const y=drv.indexOf(c);sendFast(c,{...s,y,ak:c.ack||0,ex:exOf(y)});}});
  }
 }
 let lastStateSeq=0,lastMetaSeq=0,snaps=[],remTime=null,hostClockOff=null,netJitter=.015,lastSnapHostT=0,lastSnapRecvT=0;
 function resetSnaps(){snaps=[];remTime=null;hostClockOff=null;lastSnapHostT=lastSnapRecvT=0;}
 function resetPred(){predHist=[];pred=null;visErr={x:0,y:0,a:0,z:0};gAcc=0;}
-function initPred(c){pred={i:c.i,cpu:false,x:c.x,y:c.y,a:c.a,vx:c.vx||0,vy:c.vy||0,idx:c.idx||0,prog:c.prog||0,nitro:c.nitro??3,draft:c.draft||0,boost:c.boost||0,z:c.z||0,vz:c.vz||0,oil:c.oil||0,prev:!!c.prev,input:0,steer:0,done:c.done||0,_px:c.x,_py:c.y,_pa:c.a,_pz:c.z||0};}
+function initPred(c){pred={i:c.i,cpu:false,x:c.x,y:c.y,a:c.a,vx:c.vx||0,vy:c.vy||0,idx:c.idx||0,prog:c.prog||0,nitro:c.nitro??3,draft:c.draft||0,boost:c.boost||0,z:c.z||0,vz:c.vz||0,oil:c.oil||0,prev:!!c.prev,input:0,steer:0,done:c.done||0,dnf:!!c.dnf,_px:c.x,_py:c.y,_pa:c.a,_pz:c.z||0};}
 function join(code){
  teardown();mode='guest';phase='lobby';cars=[];
  lastStateSeq=lastMetaSeq=inPktSeq=inTick=lastSentTick=lastSentAt=nitroHold=0;lastSentM=-1;lastSentX=0;lastSentName=null;netJitter=.015;resetPred();resetSnaps();
@@ -3066,7 +3091,7 @@ function applyCars(d,was,oldLen,oldMine){
  const changed=layoutChanged||d.y!==oldMine;
  if(changed)resetPred();
  if(layoutChanged)resetSnaps();
- myIndex=d.y;phase=d.ph;
+ myIndex=d.y;phase=d.ph;dnfLeft=d.dl||0;
  if(was!==phase||Math.abs(clock-d.cl)>.2)clock=d.cl;else clock+=(d.cl-clock)*.35;
  if(phase==='count'){if(was!==phase||Math.abs(count-d.cn)>.12)count=d.cn;else count+=(d.cn-count)*.35;}else count=d.cn||0;
  const nowS=performance.now()/1000,snapT=typeof d.tk==='number'?d.tk/60:nowS;
@@ -3123,7 +3148,7 @@ function applyCars(d,was,oldLen,oldMine){
      }
     }
     if(pred.boost<=0){pred.nitro=v[7];if(v[8]>.15)pred.boost=v[8];}
-    pred.done=c.done;c.hits=v[11];
+    pred.done=c.done;pred.dnf=!!c.dnf;c.hits=v[11];
    }
   }else if(fresh||!(phase==='race'||phase==='practice')){
    c.x=v[0];c.y=v[1];c.a=v[2];c.vx=v[3];c.vy=v[4];c.z=v[5];c.vz=v[6];
@@ -3197,8 +3222,8 @@ function applyMeta(d){
  finishOrder=d.fin||[];
  if(d.c&&d.sq>lastStateSeq){lastStateSeq=d.sq;applyCars(d,was,had,mine);}
  if(Array.isArray(d.info))d.info.forEach((inf,i)=>{const c=cars[i];if(!c)return;
-  c.cpu=!!inf[0];c.done=inf[1];c.lap=inf[2];c.lapStart=inf[3];c.best=inf[4];c.last=inf[5];c.laps=inf[6]||[];
-  if(i===myIndex&&pred){if(c.cpu)resetPred();else pred.done=c.done;}});
+  c.cpu=!!inf[0];c.done=inf[1];c.lap=inf[2];c.lapStart=inf[3];c.best=inf[4];c.last=inf[5];c.laps=inf[6]||[];c.dnf=!!inf[7];
+  if(i===myIndex&&pred){if(c.cpu)resetPred();else{pred.done=c.done;pred.dnf=c.dnf;}}});
  if(phase==='practice'&&(was!=='practice'||had!==cars.length||mine!==myIndex||renamed||moved)){if(was!=='practice')viewing=false;guestCard();}
  if((phase==='count'||phase==='race')&&was!==phase){viewing=false;menu.hidden=true;}
  if(phase==='done'){if(was!=='done')showResults();else if(renamed||moved)renderResults();}
